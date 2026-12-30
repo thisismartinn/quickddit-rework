@@ -1,10 +1,37 @@
-**Nokia N9 / N950 users** — [Qt 5 Harmattan alpha, installation and tests](harmattan/qt5/README.md).
-Alpha 2 adds an experimental desktop Reddit login and read-only GraphQL companion over SSH.
-Live signed-in access and physical N9 operation still need testing. Saved pages work offline.
-The feature table below describes the historical clients.
+# Quickddit for Nokia N9 and N950
 
-Quickddit
-=========
+This fork adds a read-only Qt 5 reader for MeeGo Harmattan PR1.3. Alpha 2
+requires no Reddit API key.
+
+## Do I need to sign in to read live Reddit?
+
+**Only Desktop login requires a Reddit account.** Quickddit starts in public
+mode and tries to load live posts directly on the phone. Reddit may refuse
+anonymous requests even when your internet connection works.
+
+| Mode | Reddit login | Desktop connection | What you can read |
+| --- | --- | --- | --- |
+| Public pages (default) | No | No | Live posts and comments when Reddit serves readable public pages or feeds |
+| Desktop login | Yes | Required throughout browsing | Live posts and comments requested through Reddit's GraphQL service |
+| Read saved pages | No | No | HTML files already on the phone, even offline |
+
+In **Desktop login**, the companion makes every Reddit request. Signing in
+once and disconnecting the computer will stop new posts and comments from
+loading in that mode. Choose **Use public pages** to go back to direct
+browsing. Stop the companion with Ctrl+C to end its session.
+
+**Test status** — Reddit denied anonymous access during development. The
+companion passed tests with simulated responses. Live signed-in browsing
+and operation on a physical N9 remain unverified.
+
+[Install on the N9](harmattan/qt5/README.md#install) ·
+[Set up desktop login and test live access](harmattan/qt5/README.md#desktop-login-experimental) ·
+[Try saved pages](harmattan/qt5/README.md#saved-pages-and-device-smoke-test)
+
+## Original Quickddit clients
+
+The following documentation and feature table describe the historical
+clients. The Qt 5 Harmattan alpha does not support voting, posting or messaging.
 
 Quickddit is a free and open source Reddit client for mobile phones. Quickddit is **not** an official client
 of Reddit and is not affiliated with Reddit in any way.
