@@ -1,3 +1,7 @@
+**Nokia N9 / N950 users** — [Qt 5 Harmattan alpha, installation and tests](harmattan/qt5/README.md).
+This read-only build supports saved pages. Reddit denied live anonymous access during testing.
+The feature table below describes the historical clients.
+
 Quickddit
 =========
 

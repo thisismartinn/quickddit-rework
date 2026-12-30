@@ -1,0 +1,82 @@
+import QtQuick 2.0
+import com.nokia.meego 2.0
+
+ListView {
+    id: list
+    property var reader
+    property string route
+    property bool isThread: false
+    signal selected(string path)
+    clip: true
+    model: reader.rows
+    delegate: Item {
+        width: list.width
+        height: Math.max(80, content.height + 28)
+        opacity: touch.pressed ? 0.55 : 1
+        Column {
+            id: content
+            x: 16
+            y: 12
+            width: parent.width - 32
+            spacing: 6
+            Label {
+                width: parent.width
+                visible: text.length > 0
+                textFormat: Text.PlainText
+                text: modelData.title
+                font.pixelSize: 26
+                font.bold: true
+                lineHeight: 1.3
+            }
+            Label {
+                width: parent.width
+                textFormat: Text.PlainText
+                text: modelData.author || qsTr("Unknown author")
+                font.pixelSize: 22
+                opacity: 0.7
+            }
+            Label {
+                width: parent.width
+                visible: text.length > 0
+                textFormat: Text.PlainText
+                text: modelData.body
+                font.pixelSize: 24
+                lineHeight: 1.3
+            }
+            Button {
+                visible: list.isThread && modelData.url.length > 0
+                text: qsTr("Open link")
+                onClicked: Qt.openUrlExternally(modelData.url)
+            }
+        }
+        MouseArea {
+            id: touch
+            anchors.fill: parent
+            enabled: !list.isThread
+            onClicked: list.selected(modelData.path)
+        }
+    }
+    footer: Column {
+        width: list.width
+        spacing: 16
+        BusyIndicator {
+            anchors.horizontalCenter: parent.horizontalCenter
+            running: list.reader.busy
+            visible: running
+        }
+        Label {
+            x: 16
+            width: parent.width - 32
+            textFormat: Text.PlainText
+            visible: !list.reader.busy && text.length > 0
+            text: list.reader.message || (list.count ? "" : qsTr("No public entries found."))
+        }
+        Button {
+            anchors.horizontalCenter: parent.horizontalCenter
+            visible: !list.reader.busy && (list.reader.more || list.reader.message.length || !list.count)
+            text: list.reader.more ? qsTr("Load more") : qsTr("Try again")
+            onClicked: list.reader.load(list.route, list.reader.more)
+        }
+    }
+    ScrollDecorator { flickableItem: list }
+}

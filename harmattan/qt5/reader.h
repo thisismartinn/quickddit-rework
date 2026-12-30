@@ -1,0 +1,38 @@
+#pragma once
+#include <QNetworkAccessManager>
+#include <QVariantList>
+#include <QUrl>
+
+struct PageData {
+    QVariantList rows;
+    QString next;
+    bool valid = false;
+};
+PageData parsePage(const QByteArray &bytes, bool discussion);
+
+class Reader : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(QVariantList rows READ rows NOTIFY changed)
+    Q_PROPERTY(bool busy READ busy NOTIFY changed)
+    Q_PROPERTY(QString message READ message NOTIFY changed)
+    Q_PROPERTY(bool offline MEMBER offline)
+    Q_PROPERTY(bool more READ more NOTIFY changed)
+public:
+    explicit Reader(QObject *parent = nullptr);
+    QVariantList rows() const { return page.rows; }
+    bool busy() const { return reply; }
+    QString message() const { return error; }
+    bool more() const { return !page.next.isEmpty(); }
+    Q_INVOKABLE void load(QString path, bool append = false);
+    Q_INVOKABLE void cancel();
+    Q_INVOKABLE QString lastCommunity() const;
+signals:
+    void changed();
+private:
+    void fetch(int source);
+    QNetworkAccessManager network;
+    QNetworkReply *reply = nullptr;
+    bool offline = false;
+    QString current, error, cursor;
+    PageData page;
+};
