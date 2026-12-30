@@ -1,4 +1,5 @@
 #include "reader.h"
+#include "relay.h"
 #include <QGuiApplication>
 #include <QTemporaryDir>
 #include <QDir>
@@ -9,13 +10,41 @@
 
 int main(int argc, char **argv)
 {
+    if (argc == 2 && QByteArray(argv[1]) == "--relay")
+        return runRelay(argc, argv);
+    const bool paired = argc == 2 && QByteArray(argv[1]) == "--paired";
     QTemporaryDir home;
     if (!home.isValid()) return 1;
-    qputenv("HOME", home.path().toUtf8());
+    if (!paired) qputenv("HOME", home.path().toUtf8());
     qputenv("XDG_CONFIG_HOME", home.path().toUtf8());
     QGuiApplication app(argc, argv);
     app.setOrganizationName("Quickddit");
     Reader reader;
+    if (paired) {
+        int step = 0;
+        reader.setProperty("desktop", true);
+        QObject::connect(&reader, &Reader::changed, [&] {
+            if (reader.busy()) return;
+            auto items = reader.rows();
+            if (!reader.message().isEmpty() || items.isEmpty()) {
+                qWarning() << reader.message();
+                app.exit(1);
+                return;
+            }
+            if (step++ == 0) {
+                if (items.size() != 1 || !reader.more()) return app.exit(1);
+                reader.load("/r/technology/", true);
+            } else if (step == 2) {
+                if (items.size() != 2 || items.last().toMap()["title"] != "Second") return app.exit(1);
+                reader.load(items.first().toMap()["path"].toString());
+            } else {
+                app.exit(items.size() == 2 && items.last().toMap()["body"] == "Reply" ? 0 : 1);
+            }
+        });
+        QTimer::singleShot(0, [&] { reader.load("/r/technology/"); });
+        QTimer::singleShot(10000, [&] { app.exit(1); });
+        return app.exec();
+    }
     if (app.arguments().contains("--live")) {
         qInfo() << QSslSocket::sslLibraryVersionString();
         QObject::connect(&reader, &Reader::changed, [&] {

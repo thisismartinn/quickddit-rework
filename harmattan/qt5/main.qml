@@ -4,6 +4,7 @@ import com.nokia.meego 2.0
 PageStackWindow {
     id: app
     initialPage: home
+    property bool paired: false
     property bool savedPages: false
     property string community: feed.lastCommunity()
     property string sortPath: ""
@@ -11,6 +12,21 @@ PageStackWindow {
     property string threadPath: ""
 
     Binding { target: theme; property: "inverted"; value: true }
+
+    function mode(saved, desktop) {
+        if (paired && !desktop) {
+            community = feed.lastCommunity()
+            field.text = community
+        }
+        feed.clear()
+        discussion.clear()
+        threadPath = ""
+        savedPages = saved
+        paired = desktop
+        feed.offline = discussion.offline = saved
+        feed.desktop = discussion.desktop = desktop
+        refresh("")
+    }
 
     function refresh(sort) {
         sortPath = sort
@@ -70,6 +86,7 @@ PageStackWindow {
             wrapMode: Text.NoWrap
             text: !go.enabled ? qsTr("Enter a subreddit name") :
                   "r/" + app.community + "  ·  " +
+                  (app.paired ? qsTr("Desktop") + " · " : "") +
                   (app.savedPages ? qsTr("Saved pages") : app.sortPath === "" ? qsTr("Hot") : app.sortPath === "new/" ? qsTr("New") : qsTr("Top"))
         }
         Entries {
@@ -92,14 +109,12 @@ PageStackWindow {
                 MenuItem { visible: !app.savedPages; text: qsTr("Show top posts"); onClicked: app.refresh("top/") }
                 MenuItem {
                     text: app.savedPages ? qsTr("Read online") : qsTr("Read saved pages")
-                    onClicked: {
-                        app.savedPages = !app.savedPages
-                        feed.offline = app.savedPages
-                        discussion.offline = app.savedPages
-                        app.refresh("")
-                    }
+                    onClicked: app.mode(!app.savedPages, false)
                 }
-                MenuItem { text: qsTr("Open in browser"); onClicked: Qt.openUrlExternally("https://www.reddit.com" + app.listing) }
+                MenuItem {
+                    text: app.paired ? qsTr("Use public pages") : qsTr("Desktop login")
+                    onClicked: app.mode(false, !app.paired)
+                }
             }
         }
         Component.onCompleted: feed.load(app.listing)

@@ -1,3 +1,7 @@
+#include "relay.h"
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonArray>
 #include "reader.h"
 #include <QNetworkReply>
 #include <QSettings>
@@ -15,10 +19,27 @@ QString Reader::lastCommunity() const
 
 void Reader::cancel()
 {
+    if (socket) {
+        auto pending = socket;
+        socket = nullptr;
+        pending->abort();
+        pending->deleteLater();
+        emit changed();
+    }
     if (!reply) return;
     auto pending = reply;
     reply = nullptr;
     pending->abort();
+    emit changed();
+}
+
+void Reader::clear()
+{
+    cancel();
+    page = {};
+    current.clear();
+    cursor.clear();
+    error.clear();
     emit changed();
 }
 
@@ -27,12 +48,17 @@ void Reader::load(QString path, bool append)
     static const QRegularExpression valid("^/r/[a-zA-Z0-9_]{1,32}/(new/|top/|comments/[a-zA-Z0-9]+/)?$");
     if (!valid.match(path).hasMatch()) return;
     cancel();
-    if (current != path) page = {};
+    if (current != path || lastDesktop != desktop) page = {};
+    lastDesktop = desktop;
     current = path;
     cursor = append ? page.next : QString();
-    if (!path.contains("/comments/"))
+    if (!desktop && !path.contains("/comments/"))
         QSettings().setValue("community", path.section('/', 2, 2));
     error.clear();
+    if (desktop) {
+        fetchDesktop();
+        return;
+    }
     if (offline) {
         const QString folder = QDir::homePath() + "/MyDocs/Quickddit/";
         const QString name = path.contains("/comments/")
@@ -92,4 +118,57 @@ void Reader::fetch(int source)
         }
         emit changed();
     });
+}
+
+void Reader::fetchDesktop()
+{
+    auto client = socket = new QLocalSocket(this);
+    emit changed();
+    client->setReadBufferSize(5 * 1024 * 1024 + 2);
+    connect(client, &QLocalSocket::connected, this, [this, client] {
+        if (socket != client) return;
+        QJsonObject req{{"path", current}, {"after", cursor}};
+        client->write(QJsonDocument(req).toJson(QJsonDocument::Compact) + '\n');
+    });
+    connect(client, &QLocalSocket::readyRead, this, [this, client] {
+        if (socket != client) return;
+        if (client->canReadLine()) finishDesktop({});
+    });
+    connect(client, &QLocalSocket::errorOccurred, this, [this, client] {
+        if (socket == client)
+            finishDesktop(tr("Start the Quickddit desktop companion and sign in, then try again."));
+    });
+    QTimer::singleShot(60000, client, [this, client] {
+        if (socket == client) finishDesktop(tr("Desktop request timed out. Try again."));
+    });
+    client->connectToServer(relayPath());
+}
+
+void Reader::finishDesktop(QString reason)
+{
+    auto client = socket;
+    socket = nullptr;
+    client->deleteLater();
+    if (reason.isEmpty()) {
+        auto obj = QJsonDocument::fromJson(client->readLine()).object();
+        reason = obj.value("error").toString();
+        if (reason.isEmpty() && !obj.value("rows").isArray())
+            reason = tr("Invalid desktop response.");
+        if (reason.isEmpty()) {
+            QVariantList items;
+            for (auto value : obj.value("rows").toArray()) {
+                auto row = value.toObject().toVariantMap();
+                QUrl link(row.value("url").toString());
+                if (!link.isValid() || link.scheme() != "https" || link.host().isEmpty())
+                    row["url"] = QString();
+                items.append(row);
+            }
+            if (cursor.isEmpty()) page.rows.clear();
+            page.rows += items;
+            page.next = obj.value("next").toString();
+            if (page.next == cursor || items.isEmpty()) page.next.clear();
+        }
+    }
+    error = reason;
+    emit changed();
 }

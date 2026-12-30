@@ -1,5 +1,6 @@
 **Nokia N9 / N950 users** — [Qt 5 Harmattan alpha, installation and tests](harmattan/qt5/README.md).
-This read-only build supports saved pages. Reddit denied live anonymous access during testing.
+Alpha 2 adds an experimental desktop Reddit login and read-only GraphQL companion over SSH.
+Live signed-in access and physical N9 operation still need testing. Saved pages work offline.
 The feature table below describes the historical clients.
 
 Quickddit

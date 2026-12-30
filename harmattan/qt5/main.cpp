@@ -1,3 +1,4 @@
+#include "relay.h"
 #include <QGuiApplication>
 #include <QQuickView>
 #include <QQmlContext>
@@ -7,6 +8,7 @@
 
 int main(int argc, char **argv)
 {
+    if (argc == 2 && QByteArray(argv[1]) == "--relay") return runRelay(argc, argv);
     qputenv("QSG_ATLAS_SIZE_LIMIT", "1");
     QGuiApplication app(argc, argv);
     app.setOrganizationName("Quickddit");
