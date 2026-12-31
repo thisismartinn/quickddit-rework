@@ -9,6 +9,7 @@ class OAuth : public QObject {
     Q_PROPERTY(QString clientId READ clientId NOTIFY changed)
     Q_PROPERTY(QString redirectUrl READ redirectUrl NOTIFY changed)
     Q_PROPERTY(QString message READ message NOTIFY changed)
+    Q_PROPERTY(bool embedded READ embedded CONSTANT)
     Q_PROPERTY(QString loginUrl READ loginUrl NOTIFY changed)
     Q_PROPERTY(bool signedIn READ signedIn NOTIFY changed)
     Q_PROPERTY(bool saved READ saved NOTIFY changed)
@@ -26,6 +27,9 @@ public:
     Q_INVOKABLE void saveLogin();
     Q_INVOKABLE void restoreLogin();
     Q_INVOKABLE void begin();
+    bool embedded() const;
+    Q_INVOKABLE QString loginQr() const;
+    Q_INVOKABLE void copyLoginUrl() const;
     Q_INVOKABLE void openLogin();
     Q_INVOKABLE void complete(QString redirect);
     Q_INVOKABLE void cancelLogin();

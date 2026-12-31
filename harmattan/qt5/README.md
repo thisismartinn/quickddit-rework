@@ -68,27 +68,28 @@ port 8080. Existing Alpha 4 client IDs keep the previous 8765 URL until
 you edit it. **Save and use Reddit API** stores the URL on your phone.
 This does not change the registration on Reddit.
 
-Select **Sign in to Reddit** to open the bundled window. Quickddit uses
-Reddit's compact OAuth URL, enables JavaScript and applies a small style
-sheet to reduce motion and hide page decorations. Reddit still serves and
-controls its own forms. The browser helper forwards keyboard input to WebKit.
-Quickddit requests read access only. There is no separate WebMee install.
+### Sign in with a modern browser
 
-**Experimental security and compatibility limits** — WebMee uses WPE
-WebKit 2.44.4 without a process sandbox. It lacks recent security fixes.
-Embedded sign-in, challenges, redirects and the virtual keyboard might fail.
-The window allows a limited list of destinations and blocks popups and
-downloads. It displays the current host. Check that you are on Reddit before
-entering credentials. Browser cookies and web storage are temporary. Sign-in
-is optional. You can continue using public API browsing with just a client ID.
+1. Tap **Sign in with another device**. Keep Quickddit open on API settings.
+2. Scan the QR code with a trusted phone, or choose **Copy authorization
+   link** and transfer it privately to your computer. Check that the login
+   page is on Reddit. Approve read access.
+3. Your browser redirects to the registered loopback address on the device
+   that opened the link. A connection error is expected if nothing is
+   listening there. Use a device with no other service listening on the
+   callback port. Copy the full address from the address bar, including
+   the query string with the authorization code and state.
+4. Transfer the URL privately to the N9, paste it into the masked field
+   and tap **Finish sign-in**. Do this within ten minutes, before the code
+   expires. If it expires, cancel and start again. Keep both links private
+   and clear the clipboard afterward.
+5. Choose **Front Page**. Quickddit talks directly to Reddit after approval.
+   No SSH, desktop companion or external token exchange is needed.
 
-The temporary callback listener accepts connections only on the phone's
-loopback interface. After approval the window closes. Choose **Front Page**
-to see your feed. **Cancel** closes the window. **Retry** restarts the page.
-If necessary, choose **Use system browser** in API settings. If it shows
-a callback URL without returning automatically, paste that full URL into
-the masked callback field during the same attempt. Never share the URL.
-An attempt expires after ten minutes.
+**Use system browser** opens the same authorization request locally. The
+N9 browser may fail to render Reddit. If successful, Quickddit receives
+the callback automatically over loopback. Public API reading works without
+any account sign-in. The standard Alpha 6 package excludes WebKit.
 
 Tokens stay in memory by default. After signing in, reopen API settings
 and choose **Save sign-in on this phone** to store the refresh token in
@@ -211,13 +212,25 @@ From this directory, with paths adjusted for your machine, run
     export QT_SDK_PATH="$HOME/QtSDK"
     export N9_BUILD_DESIGN="$HOME/n9_build_design"
     export WORK="$HOME/harmattan-5.15.19-9"
+    source "$WORK/scripts/env.sh"
+    ./package.sh
+
+### Optional WebMee build (experimental, unverified)
+
+The lightweight package above is the default. An experimental variant
+uses [WebMee](https://github.com/zsavajji/webmee) to display Reddit's compact
+OAuth page in a private window. The WebKit 2.44.4 engine lacks recent
+security fixes and a browser sandbox. Do not use it with sensitive
+accounts. The window and engine integration still require testing.
+To attempt this build, start with the same SDK paths in a clean shell.
+
     export TOOLCHAIN="$WORK/cross" SYSROOT="$WORK/sysroot"
     export WEBMEE="$HOME/build/quickddit-webmee"
     export MOC47=$(echo "$QT_SDK_PATH"/Madde/tools/qt-tools*/bin/moc)
     ./login/engine.sh
     ./login/stage.sh
     source "$WORK/scripts/env.sh"
-    ./package.sh
+    WITH_WEBMEE=1 ./package.sh
 
 Use a dedicated build directory outside the Quickddit tree. The engine
 script downloads a pinned WebMee checkout and checks the upstream

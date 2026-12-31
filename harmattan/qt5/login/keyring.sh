@@ -1,7 +1,7 @@
 #!/bin/bash
 set -eu
 cd "$(dirname "$0")"
-b="$WEBMEE/build-login"
+b="${LOGIN_BUILD:-$WEBMEE/build-login}"
 mkdir -p "$b"
 qt="$SYSROOT/usr/include/qt4"
 "$MOC47" keyring.cpp -o "$b/keyring.moc"

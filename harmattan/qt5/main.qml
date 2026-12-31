@@ -349,19 +349,44 @@ PageStackWindow {
                 }
                 Label {
                     width: parent.width
-                    text: qsTr("Approve read access on Reddit. The built-in browser is experimental.")
+                    text: qsTr("Use a modern browser on another device or open the phone browser. Keep this screen open until you finish.")
                     textFormat: Text.PlainText
                 }
                 Button {
-                    text: reddit.loginUrl ? qsTr("Cancel sign-in") : qsTr("Sign in to Reddit")
+                    text: reddit.loginUrl ? qsTr("Cancel sign-in") : qsTr("Sign in with another device")
                     width: parent.width
                     enabled: !reddit.busy
                     onClicked: {
                         if (reddit.loginUrl) { reddit.cancelLogin(); callback.text = ""; return }
-                        if (reddit.configure(client.text, redirect.text)) {
-                            reddit.begin()
-                            reddit.openLogin()
-                        }
+                        if (reddit.configure(client.text, redirect.text)) reddit.begin()
+                    }
+                }
+                Image {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    visible: !!reddit.loginUrl && status === Image.Ready
+                    cache: false
+                    smooth: false
+                    source: reddit.loginUrl ? reddit.loginQr() : ""
+                }
+                Label {
+                    width: parent.width
+                    visible: !!reddit.loginUrl
+                    text: qsTr("Scan with a trusted phone or copy the link. After approval, copy the full localhost or 127.0.0.1 address, even if the page fails to open. Transfer it privately and paste below.")
+                }
+                Button {
+                    width: parent.width
+                    visible: !!reddit.loginUrl
+                    text: qsTr("Copy authorization link")
+                    onClicked: reddit.copyLoginUrl()
+                }
+                Button {
+                    visible: reddit.embedded
+                    width: parent.width
+                    enabled: !reddit.busy
+                    text: qsTr("Open experimental login window")
+                    onClicked: {
+                        if (!reddit.loginUrl && reddit.configure(client.text, redirect.text)) reddit.begin()
+                        if (reddit.loginUrl) reddit.openLogin()
                     }
                 }
                 Button {
@@ -377,7 +402,7 @@ PageStackWindow {
                     id: callback
                     width: parent.width
                     visible: !!reddit.loginUrl
-                    placeholderText: qsTr("Paste full callback URL if needed")
+                    placeholderText: qsTr("Paste full callback URL")
                     echoMode: TextInput.Password
                     inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
                     onAccepted: finishLogin.clicked()

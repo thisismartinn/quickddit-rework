@@ -1,3 +1,4 @@
+#include <QImage>
 #include <QTcpSocket>
 #pragma once
 #include "oauth.h"
@@ -113,9 +114,12 @@ inline int oauthTest()
         if (auth.configure("sample_id", bad)) return oauthFailure(__LINE__);
     if (!auth.configure("sample_id", "http://127.0.0.1:8080")) return oauthFailure(__LINE__);
     auth.begin();
+    const auto png = QByteArray::fromBase64(auth.loginQr().section(',', 1).toLatin1());
+    if (QImage::fromData(png).isNull()) return oauthFailure(__LINE__);
     if (QUrlQuery(QUrl(auth.loginUrl())).queryItemValue("redirect_uri", QUrl::FullyDecoded)
         != "http://127.0.0.1:8080") return oauthFailure(__LINE__);
     auth.cancelLogin();
+    if (!auth.loginQr().isEmpty()) return oauthFailure(__LINE__);
     if (!auth.configure("sample_id", "http://localhost:8080/quickddit")) return oauthFailure(__LINE__);
     if (OAuth().redirectUrl() != auth.redirectUrl()) return oauthFailure(__LINE__);
     auth.begin();

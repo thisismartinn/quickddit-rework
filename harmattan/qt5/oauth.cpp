@@ -1,4 +1,10 @@
 #include "oauth.h"
+#include "qr/qrcodegen.hpp"
+#include <QBuffer>
+#include <QFileInfo>
+#include <QGuiApplication>
+#include <QClipboard>
+#include <QImage>
 #include <QDateTime>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -196,6 +202,7 @@ void OAuth::cancelLogin()
         closing->closeWriteChannel();
         QTimer::singleShot(3000, closing, &QProcess::kill);
     }
+    if (!authorization.isEmpty()) status.clear();
     deadline.stop();
     listener.close();
     state.clear();
@@ -223,9 +230,41 @@ void OAuth::begin()
     query.addQueryItem("duration", "permanent");
     query.addQueryItem("scope", "read");
     authorization.setQuery(query);
-    status = tr("Approve read access in the browser. Return here after approval.");
+    status = tr("Approve read access on Reddit within ten minutes.");
     deadline.start(600000);
     emit changed();
+}
+
+bool OAuth::embedded() const
+{
+    return QFileInfo("/opt/quickddit/login/bin/quickddit-login").isExecutable();
+}
+
+void OAuth::copyLoginUrl() const
+{
+    if (!authorization.isEmpty()) QGuiApplication::clipboard()->setText(loginUrl());
+}
+
+QString OAuth::loginQr() const
+{
+    if (authorization.isEmpty()) return {};
+    using qrcodegen::QrCode;
+    try {
+        const auto code = QrCode::encodeText(authorization.toEncoded().constData(), QrCode::Ecc::MEDIUM);
+        const int size = code.getSize() + 8;
+        const int zoom = qMax(1, 420 / size);
+        QImage image(size, size, QImage::Format_RGB32);
+        image.fill(Qt::white);
+        for (int y = 0; y < size - 8; ++y)
+            for (int x = 0; x < size - 8; ++x)
+                if (code.getModule(x, y)) image.setPixel(x + 4, y + 4, qRgb(0, 0, 0));
+        QBuffer png;
+        if (!png.open(QIODevice::WriteOnly) || !image.scaled(size * zoom, size * zoom).save(&png, "PNG"))
+            return {};
+        return "data:image/png;base64," + QString::fromLatin1(png.data().toBase64());
+    } catch (const std::length_error &) {
+        return {};
+    }
 }
 
 void OAuth::openLogin()

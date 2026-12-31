@@ -6,3 +6,4 @@ INCLUDEPATH += ../../src
 SOURCES += main.cpp oauth.cpp relay.cpp reader.cpp parse.cpp ../../src/linkobject.cpp ../../src/thing.cpp
 HEADERS += oauth.h reader.h relay.h
 RESOURCES += qml.qrc
+SOURCES += qr/qrcodegen.cpp
