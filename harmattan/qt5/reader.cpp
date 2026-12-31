@@ -1,3 +1,5 @@
+#include "oauth.h"
+#include <QUrlQuery>
 #include <QSet>
 #include "relay.h"
 #include <QJsonDocument>
@@ -23,15 +25,29 @@ void Reader::rememberRedlib(bool enabled)
     QSettings().setValue("publicFrontend", enabled ? redlibOrigin : QString());
 }
 
-Reader::Reader(QObject *parent) : QObject(parent) {}
+Reader::Reader(QObject *parent, QNetworkAccessManager *transport) : QObject(parent),
+    network(transport ? transport : new QNetworkAccessManager(this)) {}
 
 QString Reader::lastCommunity() const
 {
     return QSettings().value("community", "technology").toString();
 }
 
+void Reader::setOAuth(OAuth *session)
+{
+    oauth = session;
+    connect(session, &OAuth::ready, this, [this](QString reason) {
+        if (!waiting) return;
+        waiting = false;
+        if (reason.isEmpty()) fetch(RedditApi);
+        else error = reason;
+        emit changed();
+    });
+}
+
 void Reader::cancel()
 {
+    waiting = false;
     if (socket) {
         auto pending = socket;
         socket = nullptr;
@@ -59,15 +75,27 @@ void Reader::clear()
 void Reader::load(QString path, bool append)
 {
     static const QRegularExpression valid("^/r/[a-zA-Z0-9_]{1,32}/(new/|top/|comments/[a-zA-Z0-9]+/)?$");
-    if (!valid.match(path).hasMatch()) return;
+    if (!valid.match(path).hasMatch() && !(api && (path == "/" || path == "/new/" || path == "/top/"))) return;
     cancel();
     if (current != path || lastDesktop != desktop) page = {};
     lastDesktop = desktop;
     current = path;
     cursor = append ? page.next : QString();
-    if (!desktop && !offline && !path.contains("/comments/"))
+    if (!api && !desktop && !offline && path.startsWith("/r/") && !path.contains("/comments/"))
         QSettings().setValue("community", path.section('/', 2, 2));
     error.clear();
+    if (api) {
+        if (!oauth) {
+            error = tr("API session unavailable.");
+            emit changed();
+            return;
+        }
+        waiting = true;
+        retried = false;
+        emit changed();
+        oauth->ensure();
+        return;
+    }
     if (desktop) {
         fetchDesktop();
         return;
@@ -86,41 +114,72 @@ void Reader::load(QString path, bool append)
         emit changed();
         return;
     }
-    fetch(redlib ? 3 : 0);
+    fetch(redlib ? Redlib : Public);
     emit changed();
 }
 
 void Reader::fetch(int source)
 {
-    QUrl url(source == 1 ? "https://old.reddit.com" : "https://www.reddit.com");
-    if (source == 3) {
+    QUrl url(source == Old ? "https://old.reddit.com" : "https://www.reddit.com");
+    if (source == RedditApi) {
+        url = QUrl("https://oauth.reddit.com");
+        url.setPath(current == "/" ? "/" : current.chopped(1));
+        QUrlQuery query;
+        query.addQueryItem("raw_json", "1");
+        query.addQueryItem("limit", current.contains("/comments/") ? "100" : "25");
+        if (!cursor.isEmpty()) query.addQueryItem("after", cursor);
+        url.setQuery(query);
+    } else if (source == Redlib) {
         url = QUrl(redlibOrigin);
         url.setPath(current.chopped(1));
     } else {
-        url.setPath(current + (source == 2 ? ".rss" : ""));
+        url.setPath(current + (source == Atom ? ".rss" : ""));
     }
-    if (!cursor.isEmpty()) url.setQuery("after=" + cursor);
+    if (source != RedditApi && !cursor.isEmpty()) url.setQuery("after=" + cursor);
     QNetworkRequest request(url);
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::SameOriginRedirectPolicy);
-    if (source == 3) {
+    if (source == Redlib) {
         request.setAttribute(QNetworkRequest::CookieLoadControlAttribute, QNetworkRequest::Manual);
         request.setAttribute(QNetworkRequest::CookieSaveControlAttribute, QNetworkRequest::Manual);
     }
     request.setRawHeader("User-Agent", "Quickddit/2.0 (MeeGo Harmattan)");
-    auto r = reply = network.get(request);
-    QTimer::singleShot(25000, r, [r] { if (r->isRunning()) r->abort(); });
+    if (source == RedditApi) {
+        request = OAuth::request(url);
+        request.setRawHeader("Authorization", "Bearer " + oauth->bearer());
+    }
+    auto r = reply = network->get(request);
+    QTimer::singleShot(75000, r, [r] {
+        if (r->isRunning()) {
+            r->setProperty("timedOut", true);
+            r->abort();
+        }
+    });
     connect(r, &QIODevice::readyRead, r, [r] {
-        if (r->bytesAvailable() > 5 * 1024 * 1024) r->abort();
+        if (r->bytesAvailable() > 5 * 1024 * 1024) {
+            r->setProperty("oversized", true);
+            r->abort();
+        }
     });
     connect(r, &QNetworkReply::finished, this, [this, r, source] {
         r->deleteLater();
         if (r != reply) return;
         reply = nullptr;
         int status = r->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        if (status == 429) {
+        if (r->property("timedOut").toBool()) {
+            error = tr("Request timed out after 75 seconds. Check your connection or change source.");
+        } else if (r->property("oversized").toBool()) {
+            error = tr("Page exceeds the 5 MiB phone limit.");
+        } else if (source == RedditApi && status == 401 && !retried) {
+            retried = true;
+            waiting = true;
+            oauth->ensure(true);
+            return;
+        } else if (source == RedditApi && status && status != 200 && status != 429) {
+            error = tr("Reddit API returned HTTP %1. Check app permissions and community access.").arg(status);
+        } else if (status == 429) {
             error = tr("Too many requests. Try again later.");
         } else if (status == 403 || status == 401 || r->url().path().contains("/login")) {
-            error = source == 3 ? tr("Redlib denied access. Try again later.")
+            error = source == Redlib ? tr("Redlib denied access. Try again later.")
                                 : tr("Reddit denied public access. Try Redlib from the menu.");
         } else if (r->error() != QNetworkReply::NoError && status != 404) {
             error = r->errorString();
@@ -128,14 +187,18 @@ void Reader::fetch(int source)
             PageData result;
             if (status == 200) {
                 bool thread = current.contains("/comments/");
-                result = source == 3 ? parseRedlib(r->readAll(), thread) : parsePage(r->readAll(), thread);
+                const auto bytes = r->readAll();
+                if (source == RedditApi) result = parseReddit(bytes, thread);
+                else if (source == Redlib) result = parseRedlib(bytes, thread);
+                else result = parsePage(bytes, thread);
             }
-            if (!result.valid && source < 2) {
+            if (!result.valid && source < Atom) {
                 fetch(source + 1);
                 return;
             }
             if (!result.valid) {
-                error = source == 3 ? tr("Redlib returned no readable page. Check the name or try later.")
+                error = source == RedditApi ? tr("Unexpected Reddit API response.")
+                      : source == Redlib ? tr("Redlib returned no readable page. Check the name or try later.")
                                     : tr("No readable Reddit page. Try Redlib from the menu.");
             } else if (cursor.isEmpty()) {
                 page = result;

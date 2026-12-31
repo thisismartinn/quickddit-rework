@@ -5,57 +5,99 @@ ListView {
     id: list
     property var reader
     property string route
+    property bool stock: false
     property bool isThread: false
     property bool offerRedlib: false
     signal requestRedlib()
     signal selected(string path)
     clip: true
     model: reader.rows
-    delegate: Item {
-        width: list.width
-        height: Math.max(80, content.height + 28)
-        opacity: touch.pressed ? 0.55 : 1
+    delegate: stock ? (isThread ? threadRow : postRow) : basicRow
+    Component {
+        id: postRow
+        LinkDelegate { onClicked: list.selected(post.path) }
+    }
+    Component {
+        id: threadRow
+        Loader {
+            width: list.width
+            property var entry: modelData
+            sourceComponent: index === 0 ? threadHeader : replyRow
+        }
+    }
+    Component {
+        id: replyRow
+        CommentDelegate { comment: entry }
+    }
+    Component {
+        id: threadHeader
         Column {
-            id: content
-            x: 16
-            y: 12
-            width: parent.width - 32
-            spacing: 6
+            width: list.width
+            spacing: 8
+            LinkDelegate { width: list.width; post: entry }
             Label {
-                width: parent.width
+                x: 12
+                width: list.width - 24
+                textFormat: Text.PlainText
+                text: entry.body
                 visible: text.length > 0
-                textFormat: Text.PlainText
-                text: modelData.title
-                font.pixelSize: 26
-                font.bold: true
-                lineHeight: 1.3
-            }
-            Label {
-                width: parent.width
-                textFormat: Text.PlainText
-                text: modelData.author || qsTr("Unknown author")
-                font.pixelSize: 22
-                opacity: 0.7
-            }
-            Label {
-                width: parent.width
-                visible: text.length > 0
-                textFormat: Text.PlainText
-                text: modelData.body
-                font.pixelSize: 24
-                lineHeight: 1.3
             }
             Button {
-                visible: list.isThread && modelData.url.length > 0
+                anchors.horizontalCenter: parent.horizontalCenter
+                visible: !entry.isSelfPost && !!entry.url
                 text: qsTr("Open link")
-                onClicked: Qt.openUrlExternally(modelData.url)
+                onClicked: Qt.openUrlExternally(entry.url)
             }
         }
-        MouseArea {
-            id: touch
-            anchors.fill: parent
-            enabled: !list.isThread
-            onClicked: list.selected(modelData.path)
+    }
+    Component {
+        id: basicRow
+        Item {
+            width: list.width
+            height: Math.max(80, content.height + 28)
+            opacity: touch.pressed ? 0.55 : 1
+            Column {
+                id: content
+                x: 16
+                y: 12
+                width: parent.width - 32
+                spacing: 6
+                Label {
+                    width: parent.width
+                    visible: text.length > 0
+                    textFormat: Text.PlainText
+                    text: modelData.title
+                    font.pixelSize: 26
+                    font.bold: true
+                    lineHeight: 1.3
+                }
+                Label {
+                    width: parent.width
+                    textFormat: Text.PlainText
+                    text: modelData.author || qsTr("Unknown author")
+                    font.pixelSize: 22
+                    opacity: 0.7
+                }
+                Label {
+                    width: parent.width
+                    visible: text.length > 0
+                    textFormat: Text.PlainText
+                    text: modelData.body
+                    font.pixelSize: 24
+                    lineHeight: 1.3
+                }
+                Button {
+                    visible: list.isThread && modelData.url.length > 0
+                    text: qsTr("Open link")
+                    onClicked: Qt.openUrlExternally(modelData.url)
+                }
+            }
+            MouseArea {
+                id: touch
+                anchors.fill: parent
+                enabled: !list.isThread
+                onClicked: list.selected(modelData.path)
+            }
         }
     }
     footer: Column {

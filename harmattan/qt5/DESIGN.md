@@ -1,16 +1,16 @@
 # Quickddit reader
 
-The feed opens the last subreddit (initially r/technology). An 80 px input
-header accepts a subreddit. Tap a row to push a discussion. Back at bottom
-left restores the feed and scroll position. The bottom right menu changes
-sort order and selects public pages, Redlib, desktop login or saved pages.
-The Redlib confirmation identifies the host before the first request.
-The feed caption shows Redlib while it is active. Both pages keep the system status bar and leave
-edge swipes to Harmattan. The discussion shows the post then replies in
-document order, with a browser action for the original page.
+The Qt 5 feed and discussion reuse the original Harmattan page header,
+toolbar layout, theme colors, link metadata, badges, thumbnails and colored
+thread guides. The API view uses the adapted LinkDelegate and CommentDelegate.
+Other sources retain simple text rows because they lack reliable scores,
+timestamps and nesting. Tapping a comment folds its body.
 
-Use 16 px margins, wrapped 26 px bold titles, 24 px body and 22 px bylines,
-native inverted controls and the existing 80 px icon. Rows reflow in both
-orientations. Tap Open to refresh. Show loading, empty and retry states in the list. Keep the
-last successful page on refresh failure. Sign-in happens on the desktop. No Reddit credentials on the phone or account writes. Physical keyboard, rotation, contrast,
-launch time, task switching and swipe checks remain device tests.
+The list button changes sort order and the refresh button reloads. The menu
+opens Subreddits, Front Page, Reddit API settings and Reading source.
+Back stays at the lower left on secondary pages. The header scrolls to the
+top. The account page separates public client ID setup from optional browser
+authorization. It contains no password or client secret field.
+
+Verify the on-screen keyboard, theme assets, layout in both orientations,
+browser callback, task switching and edge swipes on the N9.

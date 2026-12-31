@@ -1,1 +1,12 @@
-<RCC><qresource prefix="/"><file>main.qml</file><file>Entries.qml</file></qresource></RCC>
+<RCC>
+  <qresource prefix="/">
+    <file>AbstractPage.qml</file>
+    <file>Bubble.qml</file>
+    <file>CommentDelegate.qml</file>
+    <file>Constant.qml</file>
+    <file>Entries.qml</file>
+    <file>LinkDelegate.qml</file>
+    <file>ListItem.qml</file>
+    <file>main.qml</file>
+  </qresource>
+</RCC>

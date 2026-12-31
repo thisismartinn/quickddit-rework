@@ -1,3 +1,4 @@
+#include "oauth.h"
 #include "relay.h"
 #include <QGuiApplication>
 #include <QQuickView>
@@ -19,8 +20,12 @@ int main(int argc, char **argv)
     auto tls = QSslConfiguration::defaultConfiguration();
     tls.setProtocol(QSsl::TlsV1_2OrLater);
     QSslConfiguration::setDefaultConfiguration(tls);
+    OAuth oauth;
     Reader feed, thread;
+    feed.setOAuth(&oauth);
+    thread.setOAuth(&oauth);
     QQuickView view;
+    view.rootContext()->setContextProperty("reddit", &oauth);
     view.rootContext()->setContextProperty("feed", &feed);
     view.rootContext()->setContextProperty("discussion", &thread);
     view.setResizeMode(QQuickView::SizeRootObjectToView);

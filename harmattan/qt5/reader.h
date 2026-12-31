@@ -4,6 +4,8 @@
 #include <QUrl>
 #include <QLocalSocket>
 
+class OAuth;
+
 struct PageData {
     QVariantList rows;
     QString next;
@@ -11,20 +13,23 @@ struct PageData {
 };
 PageData parsePage(const QByteArray &bytes, bool discussion);
 PageData parseRedlib(const QByteArray &bytes, bool discussion);
+PageData parseReddit(const QByteArray &bytes, bool discussion);
 
 class Reader : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantList rows READ rows NOTIFY changed)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(QString message READ message NOTIFY changed)
+    Q_PROPERTY(bool api MEMBER api)
     Q_PROPERTY(bool offline MEMBER offline)
     Q_PROPERTY(bool redlib MEMBER redlib)
     Q_PROPERTY(bool desktop MEMBER desktop)
     Q_PROPERTY(bool more READ more NOTIFY changed)
 public:
-    explicit Reader(QObject *parent = nullptr);
+    explicit Reader(QObject *parent = nullptr, QNetworkAccessManager *transport = nullptr);
+    void setOAuth(OAuth *session);
     QVariantList rows() const { return page.rows; }
-    bool busy() const { return reply || socket; }
+    bool busy() const { return waiting || reply || socket; }
     QString message() const { return error; }
     bool more() const { return !page.next.isEmpty(); }
     Q_INVOKABLE void load(QString path, bool append = false);
@@ -36,13 +41,18 @@ public:
 signals:
     void changed();
 private:
+    enum Source { Public, Old, Atom, Redlib, RedditApi };
     void fetch(int source);
+    OAuth *oauth = nullptr;
+    bool api = false;
+    bool waiting = false;
+    bool retried = false;
     void fetchDesktop();
     void finishDesktop(QString reason);
     QLocalSocket *socket = nullptr;
     bool desktop = false;
     bool lastDesktop = false;
-    QNetworkAccessManager network;
+    QNetworkAccessManager *network;
     QNetworkReply *reply = nullptr;
     bool offline = false;
     bool redlib = false;

@@ -1,21 +1,15 @@
-# Quickddit for Nokia N9 / N950 • Qt 5 alpha 3
+# Quickddit for Nokia N9 / N950 • Qt 5 alpha 4
 
-This is a separate read-only Harmattan PR1.3 target. It reuses Quickddit's
-Thing and LinkObject classes and launcher icon. The original Qt 4 project
-still references the missing appsettings.cpp. Leave that project alone and
-build this directory instead.
+The Harmattan PR1.3 target uses Qt 5 and adapts Quickddit's original
+header, toolbar, listing and comment delegates. It is a read-only reader.
+Voting, posting, messaging, inline media playback and loading additional
+comment trees are not implemented. The old Qt 4 project is separate.
 
-**For phone-only browsing choose Use Redlib in the menu.** Live
-listings, pagination and comments worked in the desktop Qt reader test.
-Direct anonymous access to Reddit and signed-in desktop access can fail.
-The ARM package still needs testing on an N9.
-
-The reader opens r/technology initially. Enter a subreddit and tap Open to
-load or refresh it. Use the menu for Hot, New or Top. Tap a title for
-comments and Back to return. Only the posts and replies in the returned
-document are available. Load more requires a page with an after cursor.
-Desktop login enables read-only GraphQL queries. There is no voting,
-posting, messaging or embedded media playback.
+The reader initially shows r/technology or the last public community.
+Use **Menu → Subreddits** to open a community, the list icon to select
+Hot, New or Top and the refresh icon to reload. Tap the header to scroll
+to the top. In API mode tap a reply to fold its text. **Reading source**
+in the main menu opens the other reading options.
 
 ## Install
 
@@ -38,9 +32,47 @@ QtNetwork loads OpenSSL 3 and the runtime CA store from /opt/qt5. TLS 1.2
 is the minimum. Certificate checks stay enabled. Check the system clock
 if HTTPS validation fails.
 
+## Reddit API
+
+**Public reading** requires an installed-app registration with API access.
+Open [Reddit apps](https://www.reddit.com/prefs/apps) and locate the ID
+under the name of your installed app. On the N9 open **Menu → Reddit API
+settings**, type that ID and tap **Use Reddit API**. The ID is public
+application metadata. Never enter a secret, password or token in this
+field. No SSH, companion or browser login is needed for this mode.
+Reddit may restrict access independently of whether you have an ID.
+
+Quickddit uses the installed-client OAuth grant and a random device ID.
+It stores the client ID and device ID in QSettings and obtains an access
+token from www.reddit.com. Feeds and discussions use oauth.reddit.com
+with verified HTTPS. Quickddit retries authorization once on HTTP 401.
+HTTP 403 may indicate app approval, network or community restrictions.
+Wait before retrying HTTP 429. Slow responses time out after 75 seconds
+and the 5 MiB page limit is reported separately.
+
+**Optional account sign-in** is for a personal front page. Set the
+installed app redirect URI to exactly `http://127.0.0.1:8765/` including
+the final slash. Changing an existing registration may affect other
+clients that use it. Select **Sign in to Reddit** in API settings and
+approve the read scope in the phone browser. The temporary callback
+listener accepts connections only on the phone's loopback interface.
+Return to Quickddit and choose **Front Page**. If the browser shows
+the callback URL but cannot return it automatically, paste the entire
+URL into the masked callback field during the same sign-in attempt.
+Never share that URL. The request expires after ten minutes.
+
+The N9 browser may be unable to render Reddit sign-in. Public API mode
+works independently of the browser flow. Tokens refresh in memory and
+are discarded on exit. **Forget client ID and sign out** clears the local
+ID and tokens. You can also revoke access on Reddit. A saved client ID
+selects API mode at the next launch. Other sources cannot use API tokens.
+
+Host tests use simulated OAuth responses. Live approval, browser support
+and the ARM UI have not been verified on hardware.
+
 ## Read through Redlib
 
-1. Launch Quickddit and tap the bottom-right menu → **Use Redlib**.
+1. Launch Quickddit and tap the bottom-right menu → **Reading source → Use Redlib**.
    The same button appears below an empty direct Reddit feed.
 2. Confirm the server name. The phone will contact
    [redlib.hbubli.cc](https://redlib.hbubli.cc) over HTTPS. This is an
@@ -50,7 +82,7 @@ if HTTPS validation fails.
 3. Type a subreddit name such as `technology` or `nokia_n9` and tap
    **Open**. Tap a post to read up to 200 replies from the returned page.
    Use **Load more** at the bottom of the feed for another page of posts.
-4. Quickddit remembers your choice on the next launch. To stop using
+4. Without a saved client ID, Quickddit remembers this choice. To stop using
    Redlib, choose **Use public pages** from the menu.
 
 No companion, SSH connection or account is needed. This is public reading
@@ -69,7 +101,7 @@ the N9 over SSH. No Reddit app registration or API key is required.
 Use only a desktop and phone you trust. Other programs running as the
 same phone user can request readable threads while connected.
 
-1. Install the alpha 3 package and verify that you can SSH into the N9
+1. Install the alpha 4 package and verify that you can SSH into the N9
    as the **same normal user** who launches Quickddit. Check the host
    fingerprint. Use your phone address or SSH alias in place of the
    example below. Do not use root.
@@ -85,8 +117,8 @@ same phone user can request readable threads while connected.
    account checks. After the site shows your account, press Enter in
    the terminal. Keep this window and terminal open. You can use
    `--channel chrome` with an installed Chrome browser.
-4. On the phone choose **Desktop login** from the bottom-right menu.
-   Tap **Open** to reload. Try r/technology, a post, Back and Load more.
+4. On the phone choose **Reading source → Desktop login**.
+   Tap the refresh icon to reload. Try r/technology, a post, Back and Load more.
    The first page of available comments is displayed in document order.
    The browser action opens the phone browser with its own session.
 5. Choose **Use public pages** to clear the app's desktop results and
@@ -115,10 +147,10 @@ operations or deny requests at any time.
 ## Saved pages and device smoke test
 
 Copy tests/technology.html and tests/n9test.html (Quickddit/ in the installer ZIP) to
-/home/user/MyDocs/Quickddit/ as the normal user. Choose **Read saved pages**
+/home/user/MyDocs/Quickddit/ as the normal user. Choose **Reading source → Read saved pages**
 in the bottom right menu, enter technology and tap Open. Tap Nokia N9
 offline test. Check that the example reply appears and Back restores the
-feed. Test rotation, keyboard input and edge swipes. Choose **Read online**
+feed. Test rotation, keyboard input and edge swipes. Choose **Reading source → Use public pages**
 to return to live pages. The last chosen public source is used on restart.
 
 You can also save a fully rendered public Reddit listing as
@@ -156,6 +188,7 @@ Qt 5.15 development tools. In tests/ run
 
     qmake tests.pro && make && QT_QPA_PLATFORM=offscreen ./tests
     qmake smoke.pro && make && QT_QPA_PLATFORM=offscreen ./smoke
+    QT_QPA_PLATFORM=offscreen ./smoke --oauth
     QT_QPA_PLATFORM=offscreen ./smoke --redlib
     QT_QPA_PLATFORM=offscreen ./smoke --live
 

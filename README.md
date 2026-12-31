@@ -1,43 +1,43 @@
 # Quickddit for Nokia N9 and N950
 
-This fork adds a read-only Qt 5 reader for MeeGo Harmattan PR1.3. Alpha 3
-can read public posts and comments on the phone without SSH, a computer,
-a Reddit login or an API key.
+Alpha 4 adds direct Reddit OAuth to the Qt 5 reader for MeeGo Harmattan
+PR1.3. It adapts the original Quickddit header, toolbar, post rows and
+threaded comments. This version is read-only.
 
-**On the N9**, open the bottom-right menu, tap **Use Redlib** and confirm.
-Enter a subreddit such as `nokia_n9` and tap **Open**. Quickddit remembers
-this setting. The independent service `redlib.hbubli.cc` can see your IP
-address and the pages you request. Choose **Use public pages** to switch
-back to Reddit directly.
+## Use your installed app
 
-## Do I need to sign in to read live Reddit?
+1. Open the bottom-right menu and choose **Reddit API settings**.
+2. Enter the client ID below your installed app name on
+   [Reddit](https://www.reddit.com/prefs/apps). Choose **Use Reddit API**.
+   Quickddit requests public posts directly from Reddit. No client secret,
+   password, desktop companion or SSH connection is needed.
+3. Choose **Subreddits** in the menu to change communities. Tap the list
+   icon for Hot, New or Top. Tap a post to see comments.
 
-**Only Desktop login requires a Reddit account.** On first launch Quickddit starts in public
-mode and tries to load live posts directly on the phone. Reddit may refuse
-anonymous requests even when your internet connection works.
+For a personal front page, see [optional browser sign-in](harmattan/qt5/README.md#reddit-api).
+The app stores the client ID on the phone. Account tokens stay in memory
+until the app exits or you forget the ID.
 
-| Mode | Reddit login | Desktop connection | What you can read |
-| --- | --- | --- | --- |
-| Use Redlib | No | No | Public posts and comments via a third-party Redlib server |
-| Public pages (default) | No | No | Live posts and comments when Reddit serves readable public pages or feeds |
-| Desktop login | Yes | Required throughout browsing | Live posts and comments requested through Reddit's GraphQL service |
-| Read saved pages | No | No | HTML files already on the phone, even offline |
+## Reading options
 
-In **Desktop login**, the companion makes every Reddit request. Signing in
-once and disconnecting the computer will stop new posts and comments from
-loading in that mode. Choose **Use public pages** to go back to direct
-browsing. Stop the companion with Ctrl+C to end its session.
+| Source | Requirements |
+| --- | --- |
+| Reddit API | An installed-app client ID with Reddit API access. Account sign-in is optional. |
+| Public pages | No registration. Reddit often refuses direct anonymous requests. |
+| Redlib | Opt-in third-party host redlib.hbubli.cc sees your IP address and requested pages. Availability varies. |
+| Desktop login | Experimental GraphQL companion with continuous SSH and desktop sign-in. |
+| Saved pages | Local HTML files, no network required. |
 
-**Test status** — The Qt reader loaded live posts, a second page and
-comments through Redlib on desktop. Direct anonymous requests to Reddit
-were denied during development. The
-companion passed tests with simulated responses. Live signed-in browsing
-and operation on a physical N9 remain unverified.
+The menu under **Reading source** selects the alternative readers. API
+errors never trigger automatic requests to a third-party frontend.
 
-[Install on the N9](harmattan/qt5/README.md#install) ·
-[Read through Redlib](harmattan/qt5/README.md#read-through-redlib) ·
-[Set up optional desktop login](harmattan/qt5/README.md#desktop-login-experimental) ·
-[Try saved pages](harmattan/qt5/README.md#saved-pages-and-device-smoke-test)
+**Test status** — The ARM package builds. Desktop tests cover OAuth with
+simulated Reddit responses, JSON parsing and saved pages. Live OAuth with
+an approved app and operation on an N9 still need verification. Redlib
+worked in desktop tests but timed out or cancelled on a phone.
+
+[Installation and setup](harmattan/qt5/README.md) ·
+[Build and test](harmattan/qt5/README.md#build-and-test)
 
 ## Original Quickddit clients
 

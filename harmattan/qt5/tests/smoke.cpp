@@ -1,4 +1,5 @@
 #include "reader.h"
+#include "oauth_test.h"
 #include "relay.h"
 #include <QGuiApplication>
 #include <QTemporaryDir>
@@ -19,6 +20,7 @@ int main(int argc, char **argv)
     qputenv("XDG_CONFIG_HOME", home.path().toUtf8());
     QGuiApplication app(argc, argv);
     app.setOrganizationName("Quickddit");
+    if (app.arguments().contains("--oauth")) return oauthTest();
     Reader reader;
     if (paired) {
         int step = 0;

@@ -36,6 +36,17 @@ int main(int argc, char **argv)
     CHECK(!parsePage("<html>Sign in</html>", false).valid);
     CHECK(!parsePage("<shreddit-post post-title='Bad' permalink='/r/x/../../x'>", false).valid);
     CHECK(!parseRedlib("<html>Access denied</html>", false).valid);
+    const QByteArray api = R"({"kind":"Listing","data":{"after":"t3_abc","children":[
+        {"kind":"t3","data":{"title":"Hello","name":"t3_abc","score":24,"num_comments":2,
+        "permalink":"/r/test/comments/abc/title/","author":"amy","url":"file:///etc/passwd"}}]}})";
+    auto front = parseReddit(api, false);
+    CHECK(front.valid && front.rows.size() == 1 && front.next == "t3_abc");
+    CHECK(front.rows.first().toMap()["score"] == 24 && front.rows.first().toMap()["url"].toString().isEmpty());
+    const QByteArray tree = R"({"kind":"Listing","data":{"children":[{"kind":"t1","data":{"body":"Hi",
+        "replies":{"data":{"children":[{"kind":"t1","data":{"body":"Reply","replies":""}}]}}}}]}})";
+    auto conversation = parseReddit("[" + api + "," + tree + "]", true);
+    CHECK(conversation.valid && conversation.rows.size() == 3 && conversation.rows.last().toMap()["depth"] == 1);
+    CHECK(!parseReddit("{}", false).valid && !parseReddit("[]", true).valid);
     auto listing = parseRedlib(R"(
       <div class="post stickied" id="abc">
       <a class="post_author " href="/u/amy">u/amy</a>

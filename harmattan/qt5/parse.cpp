@@ -1,3 +1,7 @@
+#include <QJsonObject>
+#include <QJsonDocument>
+#include <QJsonArray>
+#include <QDateTime>
 #include "reader.h"
 #include "linkobject.h"
 #include <QRegularExpression>
@@ -195,6 +199,75 @@ PageData parseRedlib(const QByteArray &bytes, bool discussion)
         reply.setAuthor(plain(author.match(block).captured(1)));
         reply.setText(plain(body.match(block).captured(1)));
         add(result, reply, true);
+    }
+    result.valid = true;
+    return result;
+}
+
+
+namespace {
+QString age(qint64 timestamp)
+{
+    qint64 seconds = qMax<qint64>(0, QDateTime::currentSecsSinceEpoch() - timestamp);
+    if (seconds < 60) return QObject::tr("just now");
+    if (seconds < 3600) return QObject::tr("%1m ago").arg(seconds / 60);
+    if (seconds < 86400) return QObject::tr("%1h ago").arg(seconds / 3600);
+    return QObject::tr("%1d ago").arg(seconds / 86400);
+}
+
+void unpack(PageData &page, const QJsonArray &children, bool comments, int depth = 0)
+{
+    if (depth > 20) return;
+    for (const auto &child : children) {
+        if (page.rows.size() >= 300) break;
+        const auto object = child.toObject();
+        if (object["kind"].toString() != (comments ? "t1" : "t3")) continue;
+        const auto data = object["data"].toObject();
+        const auto path = discussionPath(data["permalink"].toString());
+        if (!comments && (path.isEmpty() || data["title"].toString().isEmpty())) continue;
+        const QUrl url(data["url"].toString());
+        const QUrl thumb(data["thumbnail"].toString());
+        const bool image = thumb.scheme() == "https" && thumb.host().endsWith(".thumbs.redditmedia.com");
+        QVariantMap row{
+            {"path", path}, {"id", data["name"].toString()},
+            {"title", data["title"].toString()}, {"author", data["author"].toString()},
+            {"body", data[comments ? "body" : "selftext"].toString()},
+            {"subreddit", data["subreddit"].toString()}, {"depth", qMin(9, depth)},
+            {"created", age(qint64(data["created_utc"].toDouble()))},
+            {"score", data["score"].toInt()}, {"commentsCount", data["num_comments"].toInt()},
+            {"domain", data["domain"].toString()}, {"isSelfPost", data["is_self"].toBool()},
+            {"isScoreHidden", data["score_hidden"].toBool()}, {"saved", data["saved"].toBool()},
+            {"likes", data["likes"].isBool() ? (data["likes"].toBool() ? 1 : -1) : 0},
+            {"isSticky", data["stickied"].toBool()}, {"isNSFW", data["over_18"].toBool()},
+            {"isArchived", data["archived"].toBool()}, {"flairText", data["link_flair_text"].toString()},
+            {"gilded", data["gilded"].toInt()}, {"thumbnailUrl", image ? thumb.toString() : QString()},
+            {"url", url.scheme() == "https" && !url.host().isEmpty() ? url.toString() : QString()}
+        };
+        page.rows.append(row);
+        if (comments)
+            unpack(page, data["replies"].toObject()["data"].toObject()["children"].toArray(), true, depth + 1);
+    }
+}
+}
+
+PageData parseReddit(const QByteArray &bytes, bool discussion)
+{
+    const auto doc = QJsonDocument::fromJson(bytes);
+    const auto parts = doc.array();
+    if (discussion && parts.size() < 2) return {};
+    const auto root = discussion ? parts.first().toObject() : doc.object();
+    const auto listing = root["data"].toObject();
+    if (root["kind"] != "Listing" || !listing["children"].isArray()) return {};
+    PageData result;
+    unpack(result, listing["children"].toArray(), false);
+    if (discussion) {
+        if (result.rows.isEmpty()) return {};
+        const auto replies = parts[1].toObject()["data"].toObject()["children"];
+        if (!replies.isArray()) return {};
+        unpack(result, replies.toArray(), true);
+    } else {
+        const auto next = listing["after"].toString();
+        if (QRegularExpression("^t3_[A-Za-z0-9]+$").match(next).hasMatch()) result.next = next;
     }
     result.valid = true;
     return result;
