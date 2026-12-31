@@ -59,6 +59,7 @@ PageStackWindow {
             app.selectSource("Public")
         }
         function onAuthorized() {
+            wifiSetup.visible = false
             callback.text = ""
             if (app.pageStack.currentPage === settings) app.pageStack.pop(home)
             app.mode("API")
@@ -347,12 +348,68 @@ PageStackWindow {
                     visible: text.length > 0
                     text: reddit.message || (reddit.signedIn ? qsTr("Signed in.") : "")
                 }
+                Button {
+                    width: parent.width
+                    visible: !reddit.loginUrl || reddit.wifiActive
+                    enabled: reddit.wifiActive || !reddit.busy
+                    text: reddit.wifiActive ? qsTr("Cancel Wi-Fi sign-in") : qsTr("Wi-Fi sign-in")
+                    onClicked: {
+                        if (reddit.wifiActive) reddit.cancelLogin()
+                        wifiSetup.visible = !wifiSetup.visible
+                    }
+                }
+                Column {
+                    id: wifiSetup
+                    width: parent.width
+                    visible: false
+                    spacing: 12
+                    Label {
+                        width: parent.width
+                        visible: !reddit.wifiActive
+                        text: qsTr("Run wifi_login.py on your computer on the same Wi-Fi. Enter the address it shows.")
+                    }
+                    TextField {
+                        id: computer
+                        width: parent.width
+                        visible: !reddit.wifiActive
+                        placeholderText: qsTr("Computer IP, e.g. 192.168.1.20")
+                        inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
+                        maximumLength: 15
+                        onAccepted: pair.clicked()
+                    }
+                    Button {
+                        id: pair
+                        width: parent.width
+                        visible: !reddit.wifiActive
+                        text: qsTr("Connect to computer")
+                        enabled: !reddit.busy && !reddit.loginUrl
+                        onClicked: {
+                            if (reddit.configure(client.text, redirect.text)) reddit.beginWifi(computer.text)
+                        }
+                    }
+                    Label {
+                        width: parent.width
+                        visible: !!reddit.pairingCode
+                        horizontalAlignment: Text.AlignHCenter
+                        font.bold: true
+                        font.pixelSize: 24
+                        text: reddit.pairingCode
+                    }
+                    Button {
+                        width: parent.width
+                        visible: !!reddit.pairingCode
+                        text: qsTr("Codes match")
+                        onClicked: reddit.confirmWifi()
+                    }
+                }
                 Label {
                     width: parent.width
+                    visible: !reddit.wifiActive
                     text: qsTr("Use a modern browser on another device or open the phone browser. Keep this screen open until you finish.")
                     textFormat: Text.PlainText
                 }
                 Button {
+                    visible: !reddit.wifiActive
                     text: reddit.loginUrl ? qsTr("Cancel sign-in") : qsTr("Sign in with another device")
                     width: parent.width
                     enabled: !reddit.busy
@@ -363,19 +420,19 @@ PageStackWindow {
                 }
                 Image {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    visible: !!reddit.loginUrl && status === Image.Ready
+                    visible: !reddit.wifiActive && !!reddit.loginUrl && status === Image.Ready
                     cache: false
                     smooth: false
-                    source: reddit.loginUrl ? reddit.loginQr() : ""
+                    source: !reddit.wifiActive && reddit.loginUrl ? reddit.loginQr() : ""
                 }
                 Label {
                     width: parent.width
-                    visible: !!reddit.loginUrl
+                    visible: !reddit.wifiActive && !!reddit.loginUrl
                     text: qsTr("Scan with a trusted phone or copy the link. After approval, copy the full localhost or 127.0.0.1 address, even if the page fails to open. Transfer it privately and paste below.")
                 }
                 Button {
                     width: parent.width
-                    visible: !!reddit.loginUrl
+                    visible: !reddit.wifiActive && !!reddit.loginUrl
                     text: qsTr("Copy authorization link")
                     onClicked: reddit.copyLoginUrl()
                 }
@@ -401,7 +458,7 @@ PageStackWindow {
                 TextField {
                     id: callback
                     width: parent.width
-                    visible: !!reddit.loginUrl
+                    visible: !reddit.wifiActive && !!reddit.loginUrl
                     placeholderText: qsTr("Paste full callback URL")
                     echoMode: TextInput.Password
                     inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
@@ -411,7 +468,7 @@ PageStackWindow {
                     id: finishLogin
                     width: parent.width
                     text: qsTr("Finish sign-in")
-                    visible: !!reddit.loginUrl
+                    visible: !reddit.wifiActive && !!reddit.loginUrl
                     onClicked: { reddit.complete(callback.text); callback.text = "" }
                 }
                 Button {

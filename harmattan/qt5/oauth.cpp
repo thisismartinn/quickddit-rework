@@ -1,4 +1,5 @@
 #include "oauth.h"
+#include <QNetworkProxy>
 #include "qr/qrcodegen.hpp"
 #include <QBuffer>
 #include <QFileInfo>
@@ -195,6 +196,14 @@ void OAuth::forget()
 
 void OAuth::cancelLogin()
 {
+    if (wifi) {
+        auto closing = wifi;
+        wifi = nullptr;
+        pairing.clear();
+        closing->abort();
+        closing->deleteLater();
+        status.clear();
+    }
     if (browser) {
         // Closing the control pipe also tears down the browser on parent exit.
         auto closing = browser;
@@ -220,6 +229,12 @@ void OAuth::begin()
         emit changed();
         return;
     }
+    prepareLogin();
+    emit changed();
+}
+
+void OAuth::prepareLogin()
+{
     state = QUuid::createUuid().toString(QUuid::Id128);
     authorization = QUrl("https://www.reddit.com/api/v1/authorize.compact");
     QUrlQuery query;
@@ -232,6 +247,65 @@ void OAuth::begin()
     authorization.setQuery(query);
     status = tr("Approve read access on Reddit within ten minutes.");
     deadline.start(600000);
+}
+
+void OAuth::beginWifi(QString address)
+{
+    if (busy() || id.isEmpty()) return;
+    cancelLogin();
+    QHostAddress host(address.trimmed());
+    if (host.protocol() != QAbstractSocket::IPv4Protocol ||
+        !(host.isInSubnet(QHostAddress("10.0.0.0"), 8) ||
+          host.isInSubnet(QHostAddress("172.16.0.0"), 12) ||
+          host.isInSubnet(QHostAddress("192.168.0.0"), 16))) {
+        status = tr("Enter the private IPv4 address shown by the Wi-Fi helper.");
+        emit changed();
+        return;
+    }
+    auto socket = wifi = new QSslSocket(this);
+    socket->setProxy(QNetworkProxy::NoProxy);
+    socket->setProtocol(QSsl::TlsV1_2OrLater);
+    // Only this fresh LAN connection uses manual certificate authentication.
+    // No OAuth data leaves the phone until the user compares the fingerprint.
+    socket->setPeerVerifyMode(QSslSocket::QueryPeer);
+    socket->setReadBufferSize(8192);
+    const auto fail = [this, socket] {
+        if (wifi != socket) return;
+        cancelLogin();
+        status = tr("Wi-Fi sign-in stopped. Restart the helper and check your network.");
+        emit changed();
+    };
+    connect(socket, &QSslSocket::encrypted, this, [this, socket, fail] {
+        if (wifi != socket) return;
+        auto bytes = socket->peerCertificate().digest(QCryptographicHash::Sha256).toHex().left(20).toUpper();
+        if (bytes.size() != 20) return fail();
+        for (int i = 16; i > 0; i -= 4) bytes.insert(i, ' ');
+        pairing = QString::fromLatin1(bytes);
+        status = tr("Compare all five groups with the computer. If identical, type yes there and confirm here.");
+        deadline.start(120000);
+        emit changed();
+    });
+    connect(socket, &QSslSocket::readyRead, this, [this, socket, fail] {
+        if (wifi != socket) return;
+        if (state.isEmpty() || socket->bytesAvailable() >= 8192) return fail();
+        if (!socket->canReadLine()) return;
+        complete(QString::fromLatin1(socket->readLine()));
+        if (wifi == socket) fail();
+    });
+    connect(socket, &QSslSocket::errorOccurred, this, fail);
+    connect(socket, &QSslSocket::disconnected, this, fail);
+    deadline.start(20000);
+    status = tr("Connecting to the Wi-Fi helper…");
+    emit changed();
+    socket->connectToHostEncrypted(host.toString(), 38471);
+}
+
+void OAuth::confirmWifi()
+{
+    if (!wifi || !wifi->isEncrypted() || pairing.isEmpty() || !state.isEmpty()) return;
+    pairing.clear();
+    prepareLogin();
+    wifi->write(authorization.toEncoded() + '\n');
     emit changed();
 }
 
@@ -336,6 +410,7 @@ void OAuth::complete(QString redirect)
 
 void OAuth::ensure(bool renew)
 {
+    if (wifi) return emit ready(tr("Finish Wi-Fi sign-in first."));
     if (storing) return emit ready(tr("Wait for the credential store and try again."));
     if (pending) return;
     if (id.isEmpty()) return finish(tr("Set your Reddit client ID first."));

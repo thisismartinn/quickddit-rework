@@ -21,6 +21,7 @@ int main(int argc, char **argv)
     QGuiApplication app(argc, argv);
     app.setOrganizationName("Quickddit");
     if (app.arguments().contains("--oauth")) return oauthTest();
+    if (argc == 5 && app.arguments().at(1) == "--wifi") return wifiTest(argv[2], argv[3], argv[4]);
     Reader reader;
     if (paired) {
         int step = 0;

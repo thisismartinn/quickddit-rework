@@ -2,6 +2,7 @@
 #include <QNetworkAccessManager>
 #include <QTcpServer>
 #include <QTimer>
+#include <QSslSocket>
 #include <QProcess>
 
 class OAuth : public QObject {
@@ -9,6 +10,8 @@ class OAuth : public QObject {
     Q_PROPERTY(QString clientId READ clientId NOTIFY changed)
     Q_PROPERTY(QString redirectUrl READ redirectUrl NOTIFY changed)
     Q_PROPERTY(QString message READ message NOTIFY changed)
+    Q_PROPERTY(QString pairingCode READ pairingCode NOTIFY changed)
+    Q_PROPERTY(bool wifiActive READ wifiActive NOTIFY changed)
     Q_PROPERTY(bool embedded READ embedded CONSTANT)
     Q_PROPERTY(QString loginUrl READ loginUrl NOTIFY changed)
     Q_PROPERTY(bool signedIn READ signedIn NOTIFY changed)
@@ -21,11 +24,15 @@ public:
     QString message() const { return status; }
     QString loginUrl() const { return authorization.toString(QUrl::FullyEncoded); }
     bool signedIn() const { return !refresh.isEmpty(); }
-    bool busy() const { return pending || storing; }
+    bool busy() const { return pending || storing || wifi; }
     Q_INVOKABLE bool configure(QString value, QString redirect = {});
     bool saved() const;
     Q_INVOKABLE void saveLogin();
     Q_INVOKABLE void restoreLogin();
+    QString pairingCode() const { return pairing; }
+    bool wifiActive() const { return wifi != nullptr; }
+    Q_INVOKABLE void beginWifi(QString address);
+    Q_INVOKABLE void confirmWifi();
     Q_INVOKABLE void begin();
     bool embedded() const;
     Q_INVOKABLE QString loginQr() const;
@@ -43,6 +50,9 @@ signals:
     void authorized();
     void forgotten();
 private:
+    void prepareLogin();
+    QSslSocket *wifi = nullptr;
+    QString pairing;
     bool storing = false;
     void keyring(QByteArray action);
     void exchange(const QString &code = {}, bool restoring = false);

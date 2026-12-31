@@ -37,6 +37,7 @@ private:
 class FakeReddit : public QNetworkAccessManager {
 public:
     int grants = 0, requests = 0;
+    QString expectedRedirect = "http://localhost:8080/quickddit";
     QNetworkReply *createRequest(Operation op, const QNetworkRequest &req, QIODevice *body) override {
         if (req.attribute(QNetworkRequest::RedirectPolicyAttribute).toInt() != QNetworkRequest::ManualRedirectPolicy)
             qFatal("Unexpected redirect policy");
@@ -50,7 +51,7 @@ public:
             if (grants <= 2 && (grant != "https://oauth.reddit.com/grants/installed_client"
                 || form.queryItemValue("device_id").size() != 32)) qFatal("Invalid app grant");
             if (grants == 3 && (grant != "authorization_code" || form.queryItemValue("code") != "example"
-                || form.queryItemValue("redirect_uri", QUrl::FullyDecoded) != "http://localhost:8080/quickddit"))
+                || form.queryItemValue("redirect_uri", QUrl::FullyDecoded) != expectedRedirect))
                 qFatal("Invalid authorization code");
             if (grants == 4 && (grant != "refresh_token" || form.queryItemValue("refresh_token") != "example-refresh"))
                 qFatal("Invalid refresh grant");
@@ -142,5 +143,40 @@ inline int oauthTest()
     auth.forget();
     if (auth.signedIn() || !auth.bearer().isEmpty() || !auth.clientId().isEmpty()) return oauthFailure(__LINE__);
     qInfo() << "Installed app, search, 401 renewal, port 8080 callback, user grant and refresh passed";
+    return 0;
+}
+
+// Desktop integration test. Only the test binary confirms a known test certificate.
+inline int wifiTest(QString address, QString port, QString fingerprint)
+{
+    FakeReddit fake;
+    fake.grants = 2;
+    fake.expectedRedirect = "http://localhost:" + port + "/quickddit";
+    OAuth auth(nullptr, &fake);
+    if (!auth.configure("sample_id", fake.expectedRedirect)) return oauthFailure(__LINE__);
+    auth.beginWifi("203.0.113.1");
+    if (auth.wifiActive()) return oauthFailure(__LINE__);
+    QEventLoop loop;
+    bool matched = false;
+    QObject::connect(&auth, &OAuth::changed, [&] {
+        if (!auth.pairingCode().isEmpty()) {
+            if (!auth.loginUrl().isEmpty() || auth.pairingCode() != fingerprint) {
+                auth.cancelLogin();
+                loop.quit();
+                return;
+            }
+            matched = true;
+            auth.confirmWifi();
+        }
+    });
+    QObject::connect(&auth, &OAuth::authorized, &loop, &QEventLoop::quit);
+    QTimer::singleShot(8000, &loop, &QEventLoop::quit);
+    auth.beginWifi(address);
+    loop.exec();
+    if (!matched || !auth.signedIn() || auth.wifiActive() || !auth.loginUrl().isEmpty()
+        || fake.grants != 3) {
+        qWarning() << auth.message();
+        return oauthFailure(__LINE__);
+    }
     return 0;
 }

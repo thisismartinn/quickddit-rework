@@ -1,4 +1,4 @@
-# Quickddit for Nokia N9 / N950 • Qt 5 alpha 6
+# Quickddit for Nokia N9 / N950 • Qt 5 alpha 7
 
 The Harmattan PR1.3 target uses Qt 5 and adapts Quickddit's original
 header, toolbar, listing and comment delegates. It is a read-only reader.
@@ -68,7 +68,48 @@ port 8080. Existing Alpha 4 client IDs keep the previous 8765 URL until
 you edit it. **Save and use Reddit API** stores the URL on your phone.
 This does not change the registration on Reddit.
 
-### Sign in with a modern browser
+### Automatic Wi-Fi sign-in
+
+Use this option with a trusted computer on the same private Wi-Fi as
+the N9. Leave the registered loopback URL unchanged. Port 8080 belongs
+to the computer's browser during this flow. The N9 connects separately
+to the computer over TLS. No SSH, browser extensions or Python packages
+are needed.
+
+1. On a Mac, Linux or Windows computer with Python 3.9+ and the OpenSSL
+   command line tool on PATH, open a terminal in the extracted bundle
+   and run `python3 companion/wifi_login.py` (Windows can use
+   `py companion/wifi_login.py`). Leave it running.
+2. In **Settings → Reddit API settings**, check the client ID and redirect,
+   tap **Wi-Fi sign-in**, enter the computer's displayed IPv4 address and
+   tap **Connect to computer**.
+3. Compare all five groups of the pairing code on the two screens.
+   If anything differs or you did not initiate the connection, cancel.
+   Otherwise type `yes` and press Enter on the computer, then tap
+   **Codes match** on the N9 within two minutes.
+4. In the computer's browser verify you are on Reddit, approve the read
+   request for your own app and keep Quickddit open. The helper receives
+   the callback on loopback, sends it to the N9 and exits. Check the
+   phone for the result. Choose **Front Page** for your personal feed.
+   The N9 exchanges the authorization code directly with Reddit.
+5. Reopen API settings and choose **Save sign-in on this phone** if
+   desired. Use **Restore saved sign-in** on later launches.
+
+The helper listens for one connection on the displayed private interface
+on TCP port 38471. If the displayed address is for a VPN or another
+adapter, run `python3 companion/wifi_login.py --bind 192.168.1.20`
+with your computer's actual Wi-Fi address. Allow incoming connections
+only on your private network. Guest Wi-Fi may isolate devices. Keep the
+registered loopback port free on the computer. Never forward either
+port through your router. Restart the helper for each new attempt.
+
+The pairing code identifies a temporary TLS certificate. Comparing it
+is required to authenticate the computer. Use a trusted computer because
+it sees the short-lived callback. The script does not need your Reddit
+password or the N9's access and refresh tokens. This is independent of
+the older Desktop login source described below.
+
+### QR sign-in with a modern browser
 
 1. Tap **Sign in with another device**. Keep Quickddit open on API settings.
 2. Scan the QR code with a trusted phone, or choose **Copy authorization
@@ -89,7 +130,7 @@ This does not change the registration on Reddit.
 **Use system browser** opens the same authorization request locally. The
 N9 browser may fail to render Reddit. If successful, Quickddit receives
 the callback automatically over loopback. Public API reading works without
-any account sign-in. The standard Alpha 6 package excludes WebKit.
+any account sign-in. The standard Alpha 7 package excludes WebKit.
 
 Tokens stay in memory by default. After signing in, reopen API settings
 and choose **Save sign-in on this phone** to store the refresh token in
@@ -133,7 +174,7 @@ the N9 over SSH. No Reddit app registration or API key is required.
 Use only a desktop and phone you trust. Other programs running as the
 same phone user can request readable threads while connected.
 
-1. Install the alpha 6 package and verify that you can SSH into the N9
+1. Install the alpha 7 package and verify that you can SSH into the N9
    as the **same normal user** who launches Quickddit. Check the host
    fingerprint. Use your phone address or SSH alias in place of the
    example below. Do not use root.
@@ -249,10 +290,12 @@ Qt 5.15 development tools. In tests/ run
     qmake tests.pro && make && QT_QPA_PLATFORM=offscreen ./tests
     qmake smoke.pro && make && QT_QPA_PLATFORM=offscreen ./smoke
     QT_QPA_PLATFORM=offscreen ./smoke --oauth
+    python3 -B test_wifi.py ./smoke
     QT_QPA_PLATFORM=offscreen ./smoke --redlib
     QT_QPA_PLATFORM=offscreen ./smoke --live
 
 The OAuth test uses a real local listener on port 8080 and simulated Reddit responses. Run it with the port free.
+The Wi-Fi test requires a private IPv4 interface and OpenSSL. It runs the helper and Qt client locally with simulated browser approval and token replies.
 The Redlib test contacts redlib.hbubli.cc for two feed pages and a thread.
 The last test requires a real anonymous Reddit listing and fails when Reddit
 denies access. From tests/ run `python3 -B ../companion/test_reader.py ./smoke`

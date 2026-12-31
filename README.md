@@ -1,6 +1,6 @@
 # Quickddit for Nokia N9 and N950
 
-Alpha 6 adds QR sign-in for Reddit on MeeGo Harmattan PR1.3. Public
+Alpha 7 adds automatic Wi-Fi sign-in for Reddit on MeeGo Harmattan PR1.3. Public
 reading, post search and threaded comments use the native Qt 5 UI. The
 standard package has no WebKit dependency. This version is read-only.
 
@@ -20,13 +20,16 @@ For optional sign-in, enter your exact registered redirect URL in API settings,
 for example `http://localhost:8080/`. Preserve the path and trailing slash
 as registered. Public API browsing does not require the browser callback.
 
-For a personal front page, see [optional browser sign-in](harmattan/qt5/README.md#reddit-api).
-Choose **Sign in with another device** to scan the QR code in a modern
-browser. After approval, transfer the full redirected URL privately to
-Quickddit and tap **Finish sign-in**. There is no SSH setup. You can also
-use the system browser if it renders Reddit. After approval, you can save
-sign-in through the phone credential store and restore it from API settings
-next time. The experimental WebMee build option remains unverified.
+For a personal front page, run [wifi_login.py](harmattan/qt5/companion/wifi_login.py)
+with Python 3 and the OpenSSL command line tool on a computer on the same
+private Wi-Fi network. Select **Wi-Fi sign-in** in Quickddit, enter the
+address shown and compare the pairing codes. Approve Reddit in the
+computer browser. The callback returns automatically and the helper exits.
+There is no SSH setup. [Full instructions and QR fallback](harmattan/qt5/README.md#automatic-wi-fi-sign-in).
+
+You can save sign-in through the phone credential store and restore it
+from API settings next time. The experimental WebMee build option remains
+unverified.
 
 ## Reading options
 
@@ -42,8 +45,8 @@ Choose **Menu → Settings** to switch readers. API
 errors never trigger automatic requests to a third-party frontend.
 
 **Test status** — The lightweight ARM package builds. Desktop tests cover OAuth with
-simulated Reddit responses, JSON parsing and saved pages. An N9 user confirmed public API reading in Alpha 4. The Alpha 6 callback
-passed a loopback test on port 8080. Live account sign-in and the updated
+simulated Reddit responses, JSON parsing and saved pages. An N9 user confirmed public API reading in Alpha 4. The port 8080 loopback test passed, as did the TLS handoff between
+the helper and a desktop build using simulated authorization. Live account sign-in and the updated
 phone UI still need device testing. Redlib
 worked in desktop tests but timed out or cancelled on a phone.
 
