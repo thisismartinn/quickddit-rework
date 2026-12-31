@@ -1,5 +1,7 @@
 # Quickddit for Nokia N9 and N950
 
+[Alpha 8 handoff and N9 test checklist](HANDOFF.md)
+
 Alpha 8 brings the running Quickddit window forward when you tap its
 launcher icon again. Close older versions once when upgrading. QR and
 Wi-Fi sign-in now use Reddit’s standard authorization page. For QR
