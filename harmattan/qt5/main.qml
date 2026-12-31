@@ -54,6 +54,10 @@ PageStackWindow {
 
     Connections {
         target: reddit
+        function onForgotten() {
+            client.text = callback.text = ""
+            app.selectSource("Public")
+        }
         function onAuthorized() {
             callback.text = ""
             if (app.pageStack.currentPage === settings) app.pageStack.pop(home)
@@ -341,15 +345,27 @@ PageStackWindow {
                     width: parent.width
                     textFormat: Text.PlainText
                     visible: text.length > 0
-                    text: reddit.message || (reddit.signedIn ? qsTr("Signed in until Quickddit closes.") : "")
+                    text: reddit.message || (reddit.signedIn ? qsTr("Signed in.") : "")
                 }
                 Label {
                     width: parent.width
-                    text: qsTr("For a personal front page, sign in and approve read access in the browser.")
+                    text: qsTr("Approve read access on Reddit. The built-in browser is experimental.")
                     textFormat: Text.PlainText
                 }
                 Button {
-                    text: reddit.loginUrl ? qsTr("Open browser again") : qsTr("Sign in to Reddit")
+                    text: reddit.loginUrl ? qsTr("Cancel sign-in") : qsTr("Sign in to Reddit")
+                    width: parent.width
+                    enabled: !reddit.busy
+                    onClicked: {
+                        if (reddit.loginUrl) { reddit.cancelLogin(); callback.text = ""; return }
+                        if (reddit.configure(client.text, redirect.text)) {
+                            reddit.begin()
+                            reddit.openLogin()
+                        }
+                    }
+                }
+                Button {
+                    text: qsTr("Use system browser")
                     width: parent.width
                     enabled: !reddit.busy
                     onClicked: {
@@ -375,14 +391,21 @@ PageStackWindow {
                 }
                 Button {
                     width: parent.width
+                    visible: reddit.signedIn || reddit.saved
+                    enabled: !reddit.busy && !reddit.loginUrl
+                    text: !reddit.signedIn ? qsTr("Restore saved sign-in") :
+                          reddit.saved ? qsTr("Update saved sign-in") : qsTr("Save sign-in on this phone")
+                    onClicked: reddit.signedIn ? reddit.saveLogin() : reddit.restoreLogin()
+                }
+                Button {
+                    width: parent.width
+                    enabled: !reddit.busy
                     text: qsTr("Forget client ID and sign out")
                     visible: !!reddit.clientId
                     onClicked: {
                         feed.clear()
                         discussion.clear()
                         reddit.forget()
-                        client.text = callback.text = ""
-                        app.selectSource("Public")
                     }
                 }
             }

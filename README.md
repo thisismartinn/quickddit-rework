@@ -1,8 +1,10 @@
 # Quickddit for Nokia N9 and N950
 
-Alpha 5 adds post search, configurable OAuth redirects and a single
-Settings page for reading sources on MeeGo Harmattan PR1.3. It adapts the original Quickddit header, toolbar, post rows and
-threaded comments. This version is read-only.
+Alpha 6 adds an experimental built-in sign-in window for Reddit on MeeGo
+Harmattan PR1.3. Quickddit starts a private [WebMee](https://github.com/zsavajji/webmee)
+WPE WebKit process for authorization and closes it after the callback.
+Public reading, post search and threaded comments use the native Qt 5 UI.
+This version is read-only.
 
 ## Use your installed app
 
@@ -21,8 +23,11 @@ for example `http://localhost:8080/`. Preserve the path and trailing slash
 as registered. Public API browsing does not require the browser callback.
 
 For a personal front page, see [optional browser sign-in](harmattan/qt5/README.md#reddit-api).
-The app stores the client ID on the phone. Account tokens stay in memory
-until the app exits or you forget the ID.
+Choose **Sign in to Reddit** to use the bundled window or **Use system browser**
+for the external flow. After approval, you can save sign-in through the
+phone credential store and restore it from API settings next time.
+The bundled WebKit 2.44.4 is outdated and runs without a browser sandbox.
+Use this experimental build only if you accept that risk.
 
 ## Reading options
 
@@ -37,7 +42,7 @@ until the app exits or you forget the ID.
 Choose **Menu → Settings** to switch readers. API
 errors never trigger automatic requests to a third-party frontend.
 
-**Test status** — The ARM package builds. Desktop tests cover OAuth with
+**Test status** — The reader and login helpers cross-compile for ARM. Desktop tests cover OAuth with
 simulated Reddit responses, JSON parsing and saved pages. An N9 user confirmed public API reading in Alpha 4. The Alpha 5 callback
 passed a loopback test on port 8080. Live account sign-in and the updated
 phone UI still need device testing. Redlib

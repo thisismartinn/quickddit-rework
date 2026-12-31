@@ -28,6 +28,19 @@ QUrl wireUrl(QUrl url)
     if (url.path().isEmpty()) url.setPath("/");
     return url;
 }
+QProcessEnvironment phoneEnvironment()
+{
+    auto env = QProcessEnvironment::systemEnvironment();
+    // The private login window uses the device Qt 4 stack.
+    for (const auto &key : env.keys()) {
+        if (key.startsWith("QT_") || key.startsWith("QML") || key.startsWith("N9_")
+            || key == "LD_LIBRARY_PATH" || key == "LD_PRELOAD" || key == "SSL_CERT_FILE"
+            || key == "GIO_MODULE_DIR" || key == "FONTCONFIG_FILE")
+            env.remove(key);
+    }
+    return env;
+}
+
 const QString grant("https://oauth.reddit.com/grants/installed_client");
 }
 
@@ -71,7 +84,13 @@ void OAuth::clearTokens()
 
 bool OAuth::configure(QString value, QString redirect)
 {
+    if (storing) return false;
     value = value.trimmed();
+    if (value != id && saved()) {
+        status = tr("Forget the saved account before changing client IDs.");
+        emit changed();
+        return false;
+    }
     if (!QRegularExpression("^[a-zA-Z0-9_-]{5,128}$").match(value).hasMatch()) {
         status = tr("Enter the client ID below the installed app name.");
         emit changed();
@@ -95,20 +114,88 @@ bool OAuth::configure(QString value, QString redirect)
     return true;
 }
 
+bool OAuth::saved() const
+{
+    return QSettings().value("reddit/identity").toUInt() != 0;
+}
+
+void OAuth::saveLogin() { if (signedIn()) keyring("save"); }
+void OAuth::restoreLogin() { if (saved() && !signedIn()) keyring("load"); }
+
+void OAuth::keyring(QByteArray action)
+{
+    if (busy() || !state.isEmpty() || id.isEmpty()) return;
+    auto helper = new QProcess(this);
+    storing = true;
+    status = tr("Contacting the phone credential store…");
+    emit changed();
+    helper->setProcessEnvironment(phoneEnvironment());
+    helper->setStandardErrorFile(QProcess::nullDevice());
+    const auto done = [this, helper, action](bool ok) {
+        const auto result = helper->readAllStandardOutput();
+        helper->deleteLater();
+        storing = false;
+        if (ok && action == "save" && result.toUInt()) {
+            QSettings().setValue("reddit/identity", result.toUInt());
+            status = tr("Sign-in saved on this phone.");
+        } else if (ok && action == "remove" && result == "ok") {
+            QSettings().remove("reddit/identity");
+            forget();
+            return;
+        } else if (ok && action == "load" && !result.isEmpty()) {
+            refresh = QString::fromUtf8(QByteArray::fromBase64(result, QByteArray::AbortOnBase64DecodingErrors));
+            if (!refresh.isEmpty()) {
+                token.clear();
+                exchange({}, true);
+                return;
+            }
+            status = tr("The saved sign-in could not be read.");
+        } else {
+            status = action == "remove"
+                ? tr("Could not delete the saved sign-in. Retry or revoke Quickddit on Reddit.")
+                : tr("Phone credential store unavailable. You can still sign in for this session.");
+        }
+        emit changed();
+    };
+    connect(helper, &QProcess::errorOccurred, this, [done](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart) done(false);
+    });
+    connect(helper, qOverload<int, QProcess::ExitStatus>(&QProcess::finished), this,
+            [done](int code, QProcess::ExitStatus how) { done(!code && how == QProcess::NormalExit); });
+    QTimer::singleShot(15000, helper, &QProcess::kill);
+    helper->start("/opt/quickddit/login/bin/quickddit-keyring", QStringList{});
+    helper->write(action + ' ' + QByteArray::number(QSettings().value("reddit/identity").toUInt())
+                  + ' ' + id.toLatin1() + ' ' + (action == "save" ? refresh.toUtf8().toBase64() : QByteArray()));
+    helper->closeWriteChannel();
+}
+
 void OAuth::forget()
 {
+    if (storing) return;
     cancelLogin();
+    if (saved()) {
+        clearTokens();
+        return keyring("remove");
+    }
     clearTokens();
     id.clear();
     callback = defaultCallback;
     QSettings().remove("reddit/redirect");
     QSettings().remove("reddit/clientId");
     status.clear();
+    emit forgotten();
     emit changed();
 }
 
 void OAuth::cancelLogin()
 {
+    if (browser) {
+        // Closing the control pipe also tears down the browser on parent exit.
+        auto closing = browser;
+        browser = nullptr;
+        closing->closeWriteChannel();
+        QTimer::singleShot(3000, closing, &QProcess::kill);
+    }
     deadline.stop();
     listener.close();
     state.clear();
@@ -118,7 +205,7 @@ void OAuth::cancelLogin()
 
 void OAuth::begin()
 {
-    if (id.isEmpty() || pending) return;
+    if (id.isEmpty() || busy()) return;
     cancelLogin();
     const int port = QUrl(callback).port();
     if (!listener.listen(QHostAddress::LocalHost, port)) {
@@ -139,6 +226,34 @@ void OAuth::begin()
     status = tr("Approve read access in the browser. Return here after approval.");
     deadline.start(600000);
     emit changed();
+}
+
+void OAuth::openLogin()
+{
+    if (browser || authorization.isEmpty() || pending) return;
+    auto child = browser = new QProcess(this);
+    auto env = phoneEnvironment();
+    env.insert("N9_NO_JS", "0");
+    env.insert("QUICKDDIT_CALLBACK", callback);
+    child->setProcessEnvironment(env);
+    child->setStandardErrorFile(QProcess::nullDevice());
+    child->setStandardOutputFile(QProcess::nullDevice());
+    const auto closed = [this, child](bool failed) {
+        child->deleteLater();
+        if (browser != child) return;
+        browser = nullptr;
+        cancelLogin();
+        status = failed ? tr("Sign-in window unavailable. Try the system browser.")
+                        : tr("Sign-in closed. You can retry or use the system browser.");
+        emit changed();
+    };
+    connect(child, &QProcess::errorOccurred, this, [closed](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart) closed(true);
+    });
+    connect(child, qOverload<int, QProcess::ExitStatus>(&QProcess::finished), this,
+        [closed](int code, QProcess::ExitStatus how) { closed(code || how == QProcess::CrashExit); });
+    child->start("/opt/quickddit/login/bin/quickddit-login", QStringList{});
+    child->write(authorization.toEncoded() + '\n');
 }
 
 void OAuth::acceptCallback()
@@ -182,6 +297,7 @@ void OAuth::complete(QString redirect)
 
 void OAuth::ensure(bool renew)
 {
+    if (storing) return emit ready(tr("Wait for the credential store and try again."));
     if (pending) return;
     if (id.isEmpty()) return finish(tr("Set your Reddit client ID first."));
     if (!renew && !token.isEmpty() && QDateTime::currentSecsSinceEpoch() < expiry)
@@ -196,7 +312,7 @@ void OAuth::finish(QString error)
     emit ready(error);
 }
 
-void OAuth::exchange(const QString &code)
+void OAuth::exchange(const QString &code, bool restoring)
 {
     auto req = request(QUrl("https://www.reddit.com/api/v1/access_token"));
     req.setRawHeader("Authorization", "Basic " + (id.toUtf8() + ":").toBase64());
@@ -220,10 +336,12 @@ void OAuth::exchange(const QString &code)
     status = tr("Connecting to Reddit");
     emit changed();
     QTimer::singleShot(60000, r, [r] { if (r->isRunning()) r->abort(); });
-    connect(r, &QNetworkReply::finished, this, [this, r, login = !code.isEmpty()] {
+    connect(r, &QNetworkReply::finished, this, [this, r, restoring, login = !code.isEmpty()] {
         r->deleteLater();
         if (pending != r) return;
         pending = nullptr;
+        const QString restored = restoring ? refresh : QString();
+        if (restoring) refresh.clear();
         int http = r->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         if (!http) return finish(r->error() == QNetworkReply::OperationCanceledError
                                ? tr("Reddit authorization timed out.") : r->errorString());
@@ -237,8 +355,9 @@ void OAuth::exchange(const QString &code)
             return finish(tr("Reddit rejected authorization (HTTP %1). Check the installed app ID and redirect URI.").arg(http));
         token = access;
         expiry = QDateTime::currentSecsSinceEpoch() + qMax(0, json["expires_in"].toInt(3600) - 60);
+        if (restoring) refresh = restored;
         if (!updated.isEmpty()) refresh = updated;
         finish({});
-        if (login) emit authorized();
+        if (login || restoring) emit authorized();
     });
 }

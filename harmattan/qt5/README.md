@@ -1,4 +1,4 @@
-# Quickddit for Nokia N9 / N950 • Qt 5 alpha 5
+# Quickddit for Nokia N9 / N950 • Qt 5 alpha 6
 
 The Harmattan PR1.3 target uses Qt 5 and adapts Quickddit's original
 header, toolbar, listing and comment delegates. It is a read-only reader.
@@ -68,21 +68,39 @@ port 8080. Existing Alpha 4 client IDs keep the previous 8765 URL until
 you edit it. **Save and use Reddit API** stores the URL on your phone.
 This does not change the registration on Reddit.
 
-Select **Sign in to Reddit** and approve the read scope in the phone
-browser. The temporary callback
-listener accepts connections only on the phone's loopback interface.
-Return to Quickddit and choose **Front Page**. If the browser shows
-the callback URL but cannot return it automatically, paste the entire
-URL into the masked callback field during the same sign-in attempt.
-Never share that URL. The request expires after ten minutes.
+Select **Sign in to Reddit** to open the bundled window. Quickddit uses
+Reddit's compact OAuth URL, enables JavaScript and applies a small style
+sheet to reduce motion and hide page decorations. Reddit still serves and
+controls its own forms. The browser helper forwards keyboard input to WebKit.
+Quickddit requests read access only. There is no separate WebMee install.
 
-The N9 browser may be unable to render Reddit sign-in. Public API mode
-works independently of the browser flow. Tokens refresh in memory and
-are discarded on exit. **Forget client ID and sign out** clears the local
-ID and tokens. You can also revoke access on Reddit. The last selected source is remembered independently of the client ID. Other sources cannot use API tokens.
+**Experimental security and compatibility limits** — WebMee uses WPE
+WebKit 2.44.4 without a process sandbox. It lacks recent security fixes.
+Embedded sign-in, challenges, redirects and the virtual keyboard might fail.
+The window allows a limited list of destinations and blocks popups and
+downloads. It displays the current host. Check that you are on Reddit before
+entering credentials. Browser cookies and web storage are temporary. Sign-in
+is optional. You can continue using public API browsing with just a client ID.
 
-Host tests use simulated OAuth responses. Live approval, browser support
-and the ARM UI have not been verified on hardware.
+The temporary callback listener accepts connections only on the phone's
+loopback interface. After approval the window closes. Choose **Front Page**
+to see your feed. **Cancel** closes the window. **Retry** restarts the page.
+If necessary, choose **Use system browser** in API settings. If it shows
+a callback URL without returning automatically, paste that full URL into
+the masked callback field during the same attempt. Never share the URL.
+An attempt expires after ten minutes.
+
+Tokens stay in memory by default. After signing in, reopen API settings
+and choose **Save sign-in on this phone** to store the refresh token in
+Harmattan's signond. On a later launch use **Restore saved sign-in**.
+If you change accounts, select **Update saved sign-in** to replace the
+previous one. **Forget client ID and sign out** requests deletion from
+signond and clears the client ID on success. If deletion fails, retry
+and revoke authorization in Reddit preferences. Forget the saved account
+before uninstalling the app. Other reader sources cannot use the tokens.
+
+Host tests use simulated OAuth responses. Live approval, signond, the
+phone UI and memory use still need hardware testing.
 
 ## Read through Redlib
 
@@ -114,7 +132,7 @@ the N9 over SSH. No Reddit app registration or API key is required.
 Use only a desktop and phone you trust. Other programs running as the
 same phone user can request readable threads while connected.
 
-1. Install the alpha 5 package and verify that you can SSH into the N9
+1. Install the alpha 6 package and verify that you can SSH into the N9
    as the **same normal user** who launches Quickddit. Check the host
    fingerprint. Use your phone address or SSH alias in place of the
    example below. Do not use root.
@@ -193,8 +211,24 @@ From this directory, with paths adjusted for your machine, run
     export QT_SDK_PATH="$HOME/QtSDK"
     export N9_BUILD_DESIGN="$HOME/n9_build_design"
     export WORK="$HOME/harmattan-5.15.19-9"
+    export TOOLCHAIN="$WORK/cross" SYSROOT="$WORK/sysroot"
+    export WEBMEE="$HOME/build/quickddit-webmee"
+    export MOC47=$(echo "$QT_SDK_PATH"/Madde/tools/qt-tools*/bin/moc)
+    ./login/engine.sh
+    ./login/stage.sh
     source "$WORK/scripts/env.sh"
     ./package.sh
+
+Use a dedicated build directory outside the Quickddit tree. The engine
+script downloads a pinned WebMee checkout and checks the upstream
+dependency hashes. Read [WebMee's build notes](https://github.com/zsavajji/webmee/blob/21522c3ec06aeb6a55f60bc89c54b540394c040c/docs/building.md)
+for host prerequisites. Install rsync, gettext, Python setuptools, Mako,
+Bison, Flex, CMake, pkg-config and the Mozilla CA files from Debian's
+ca-certificates package as well. Set JOBS to limit parallelism. A full
+WebKit build can take hours. Rebuild in a fresh directory if changing
+toolchains. The generated ARM payload stays outside this repository.
+This fork includes integration code only. Check upstream licenses and
+obtain any required permissions before redistributing the browser.
 
 For desktop parser and reader tests use a separate shell with desktop
 Qt 5.15 development tools. In tests/ run

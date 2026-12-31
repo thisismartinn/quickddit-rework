@@ -2,6 +2,7 @@
 #include <QNetworkAccessManager>
 #include <QTcpServer>
 #include <QTimer>
+#include <QProcess>
 
 class OAuth : public QObject {
     Q_OBJECT
@@ -10,6 +11,7 @@ class OAuth : public QObject {
     Q_PROPERTY(QString message READ message NOTIFY changed)
     Q_PROPERTY(QString loginUrl READ loginUrl NOTIFY changed)
     Q_PROPERTY(bool signedIn READ signedIn NOTIFY changed)
+    Q_PROPERTY(bool saved READ saved NOTIFY changed)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
 public:
     explicit OAuth(QObject *parent = nullptr, QNetworkAccessManager *transport = nullptr);
@@ -18,9 +20,13 @@ public:
     QString message() const { return status; }
     QString loginUrl() const { return authorization.toString(QUrl::FullyEncoded); }
     bool signedIn() const { return !refresh.isEmpty(); }
-    bool busy() const { return pending; }
+    bool busy() const { return pending || storing; }
     Q_INVOKABLE bool configure(QString value, QString redirect = {});
+    bool saved() const;
+    Q_INVOKABLE void saveLogin();
+    Q_INVOKABLE void restoreLogin();
     Q_INVOKABLE void begin();
+    Q_INVOKABLE void openLogin();
     Q_INVOKABLE void complete(QString redirect);
     Q_INVOKABLE void cancelLogin();
     Q_INVOKABLE void forget();
@@ -31,13 +37,17 @@ signals:
     void changed();
     void ready(QString error);
     void authorized();
+    void forgotten();
 private:
-    void exchange(const QString &code = {});
+    bool storing = false;
+    void keyring(QByteArray action);
+    void exchange(const QString &code = {}, bool restoring = false);
     void finish(QString error);
     void clearTokens();
     void acceptCallback();
     QNetworkAccessManager *manager;
     QNetworkReply *pending = nullptr;
+    QProcess *browser = nullptr;
     QTcpServer listener;
     QTimer deadline;
     QString callback, id, status, state, refresh;
