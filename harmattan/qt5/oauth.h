@@ -6,6 +6,7 @@
 class OAuth : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString clientId READ clientId NOTIFY changed)
+    Q_PROPERTY(QString redirectUrl READ redirectUrl NOTIFY changed)
     Q_PROPERTY(QString message READ message NOTIFY changed)
     Q_PROPERTY(QString loginUrl READ loginUrl NOTIFY changed)
     Q_PROPERTY(bool signedIn READ signedIn NOTIFY changed)
@@ -13,11 +14,12 @@ class OAuth : public QObject {
 public:
     explicit OAuth(QObject *parent = nullptr, QNetworkAccessManager *transport = nullptr);
     QString clientId() const { return id; }
+    QString redirectUrl() const { return callback; }
     QString message() const { return status; }
     QString loginUrl() const { return authorization.toString(QUrl::FullyEncoded); }
     bool signedIn() const { return !refresh.isEmpty(); }
     bool busy() const { return pending; }
-    Q_INVOKABLE bool configure(QString value);
+    Q_INVOKABLE bool configure(QString value, QString redirect = {});
     Q_INVOKABLE void begin();
     Q_INVOKABLE void complete(QString redirect);
     Q_INVOKABLE void cancelLogin();
@@ -38,7 +40,7 @@ private:
     QNetworkReply *pending = nullptr;
     QTcpServer listener;
     QTimer deadline;
-    QString id, status, state, refresh;
+    QString callback, id, status, state, refresh;
     QByteArray token;
     QUrl authorization;
     qint64 expiry = 0;

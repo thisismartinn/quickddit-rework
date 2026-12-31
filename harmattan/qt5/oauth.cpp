@@ -10,7 +10,24 @@
 #include <QUuid>
 
 namespace {
-const QString callback("http://127.0.0.1:8765/");
+const QString defaultCallback("http://127.0.0.1:8080/");
+
+bool validCallback(const QString &value)
+{
+    static const QRegularExpression local(
+        R"(^http://(?:127[.]0[.]0[.]1|localhost):[1-9][0-9]{3,4}(?:/[A-Za-z0-9._~/-]*)?$)");
+    QUrl url(value, QUrl::StrictMode);
+    return local.match(value).hasMatch() && url.isValid() && url.port() >= 1024
+        && url.adjusted(QUrl::NormalizePathSegments) == url;
+}
+
+// Browsers add a root slash to a bare origin on the wire. Keep the
+// registered string unchanged in both requests to Reddit.
+QUrl wireUrl(QUrl url)
+{
+    if (url.path().isEmpty()) url.setPath("/");
+    return url;
+}
 const QString grant("https://oauth.reddit.com/grants/installed_client");
 }
 
@@ -18,6 +35,9 @@ OAuth::OAuth(QObject *parent, QNetworkAccessManager *transport) : QObject(parent
     manager(transport ? transport : new QNetworkAccessManager(this))
 {
     id = QSettings().value("reddit/clientId").toString();
+    callback = QSettings().value("reddit/redirect",
+        id.isEmpty() ? defaultCallback : QString("http://127.0.0.1:8765/")).toString();
+    if (!validCallback(callback)) callback = defaultCallback;
     connect(&listener, &QTcpServer::newConnection, this, &OAuth::acceptCallback);
     deadline.setSingleShot(true);
     connect(&deadline, &QTimer::timeout, this, [this] {
@@ -49,7 +69,7 @@ void OAuth::clearTokens()
     expiry = 0;
 }
 
-bool OAuth::configure(QString value)
+bool OAuth::configure(QString value, QString redirect)
 {
     value = value.trimmed();
     if (!QRegularExpression("^[a-zA-Z0-9_-]{5,128}$").match(value).hasMatch()) {
@@ -57,7 +77,16 @@ bool OAuth::configure(QString value)
         emit changed();
         return false;
     }
+    redirect = redirect.trimmed();
+    if (redirect.isEmpty()) redirect = callback;
+    if (!validCallback(redirect)) {
+        status = tr("Use http://127.0.0.1 or http://localhost with a port from 1024 to 65535 and an optional path.");
+        emit changed();
+        return false;
+    }
     cancelLogin();
+    callback = redirect;
+    QSettings().setValue("reddit/redirect", callback);
     if (value != id) clearTokens();
     id = value;
     QSettings().setValue("reddit/clientId", id);
@@ -71,6 +100,8 @@ void OAuth::forget()
     cancelLogin();
     clearTokens();
     id.clear();
+    callback = defaultCallback;
+    QSettings().remove("reddit/redirect");
     QSettings().remove("reddit/clientId");
     status.clear();
     emit changed();
@@ -89,8 +120,9 @@ void OAuth::begin()
 {
     if (id.isEmpty() || pending) return;
     cancelLogin();
-    if (!listener.listen(QHostAddress::LocalHost, 8765)) {
-        status = tr("Local port 8765 is busy. Close the other listener and retry.");
+    const int port = QUrl(callback).port();
+    if (!listener.listen(QHostAddress::LocalHost, port)) {
+        status = tr("Cannot listen on port %1. Check the port and try again.").arg(port);
         emit changed();
         return;
     }
@@ -100,7 +132,7 @@ void OAuth::begin()
     query.addQueryItem("client_id", id);
     query.addQueryItem("response_type", "code");
     query.addQueryItem("state", state);
-    query.addQueryItem("redirect_uri", callback);
+    query.addQueryItem("redirect_uri", QUrl::toPercentEncoding(callback));
     query.addQueryItem("duration", "permanent");
     query.addQueryItem("scope", "read");
     authorization.setQuery(query);
@@ -119,8 +151,9 @@ void OAuth::acceptCallback()
             if (!socket->canReadLine() || socket->property("done").toBool()) return;
             socket->setProperty("done", true);
             const auto line = socket->readLine().split(' ');
-            if (line.size() == 3 && line[0] == "GET" && line[1].startsWith("/?"))
-                complete(callback + QString::fromLatin1(line[1].mid(1)));
+            const auto path = wireUrl(QUrl(callback)).path().toUtf8();
+            if (line.size() == 3 && line[0] == "GET" && line[1].startsWith(path + '?'))
+                complete(callback + QString::fromLatin1(line[1].mid(path.size())));
             socket->write("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nCache-Control: no-store\r\n"
                           "Referrer-Policy: no-referrer\r\nConnection: close\r\n\r\nReturn to Quickddit to check sign-in.");
             socket->disconnectFromHost();
@@ -132,7 +165,7 @@ void OAuth::complete(QString redirect)
 {
     const QUrl url(redirect.trimmed(), QUrl::StrictMode);
     const QUrlQuery query(url);
-    if (!url.isValid() || url.hasFragment() || url.adjusted(QUrl::RemoveQuery) != QUrl(callback)
+    if (!url.isValid() || url.hasFragment() || wireUrl(url.adjusted(QUrl::RemoveQuery)) != wireUrl(QUrl(callback))
         || state.isEmpty() || query.allQueryItemValues("state") != QStringList{state}) {
         status = tr("The callback does not match this sign-in. Check the full URL.");
         emit changed();

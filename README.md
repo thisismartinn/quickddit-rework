@@ -1,18 +1,24 @@
 # Quickddit for Nokia N9 and N950
 
-Alpha 4 adds direct Reddit OAuth to the Qt 5 reader for MeeGo Harmattan
-PR1.3. It adapts the original Quickddit header, toolbar, post rows and
+Alpha 5 adds post search, configurable OAuth redirects and a single
+Settings page for reading sources on MeeGo Harmattan PR1.3. It adapts the original Quickddit header, toolbar, post rows and
 threaded comments. This version is read-only.
 
 ## Use your installed app
 
-1. Open the bottom-right menu and choose **Reddit API settings**.
+1. Open the bottom-right menu and choose **Settings → Reddit API settings**.
 2. Enter the client ID below your installed app name on
-   [Reddit](https://www.reddit.com/prefs/apps). Choose **Use Reddit API**.
+   [Reddit](https://www.reddit.com/prefs/apps). Choose **Save and use Reddit API**.
    Quickddit requests public posts directly from Reddit. No client secret,
    password, desktop companion or SSH connection is needed.
 3. Choose **Subreddits** in the menu to change communities. Tap the list
    icon for Hot, New or Top. Tap a post to see comments.
+4. Choose **Search posts** in API mode. Tap the subreddit name to switch
+   to **All Reddit**. Back from a discussion returns to your results.
+
+For optional sign-in, enter your exact registered redirect URL in API settings,
+for example `http://localhost:8080/`. Preserve the path and trailing slash
+as registered. Public API browsing does not require the browser callback.
 
 For a personal front page, see [optional browser sign-in](harmattan/qt5/README.md#reddit-api).
 The app stores the client ID on the phone. Account tokens stay in memory
@@ -28,12 +34,13 @@ until the app exits or you forget the ID.
 | Desktop login | Experimental GraphQL companion with continuous SSH and desktop sign-in. |
 | Saved pages | Local HTML files, no network required. |
 
-The menu under **Reading source** selects the alternative readers. API
+Choose **Menu → Settings** to switch readers. API
 errors never trigger automatic requests to a third-party frontend.
 
 **Test status** — The ARM package builds. Desktop tests cover OAuth with
-simulated Reddit responses, JSON parsing and saved pages. Live OAuth with
-an approved app and operation on an N9 still need verification. Redlib
+simulated Reddit responses, JSON parsing and saved pages. An N9 user confirmed public API reading in Alpha 4. The Alpha 5 callback
+passed a loopback test on port 8080. Live account sign-in and the updated
+phone UI still need device testing. Redlib
 worked in desktop tests but timed out or cancelled on a phone.
 
 [Installation and setup](harmattan/qt5/README.md) ·

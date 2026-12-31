@@ -15,6 +15,22 @@
 
 static const QString redlibOrigin = QStringLiteral("https://redlib.hbubli.cc");
 
+QString Reader::startupSource(bool configured) const
+{
+    const auto saved = QSettings().value("readingSource").toString();
+    if (saved == "Saved" || saved == "Public") return saved;
+    if (saved == "Redlib" && useRedlibOnStart()) return saved;
+    if (configured) return "API";
+    return useRedlibOnStart() ? "Redlib" : "Public";
+}
+
+void Reader::rememberSource(QString name)
+{
+    if (name == "Desktop") return; // The SSH companion is temporary.
+    rememberRedlib(name == "Redlib");
+    QSettings().setValue("readingSource", name);
+}
+
 bool Reader::useRedlibOnStart() const
 {
     return QSettings().value("publicFrontend").toString() == redlibOrigin;
@@ -67,9 +83,19 @@ void Reader::clear()
     cancel();
     page = {};
     current.clear();
+    searchText.clear();
     cursor.clear();
     error.clear();
     emit changed();
+}
+
+void Reader::search(QString community, QString text)
+{
+    static const QRegularExpression valid("^[a-zA-Z0-9_]{0,32}$");
+    if (!api || !valid.match(community).hasMatch() || text.trimmed().isEmpty()) return;
+    clear();
+    searchText = text.trimmed().left(256);
+    load(community.isEmpty() ? "/" : "/r/" + community + "/");
 }
 
 void Reader::load(QString path, bool append)
@@ -125,6 +151,13 @@ void Reader::fetch(int source)
         url = QUrl("https://oauth.reddit.com");
         url.setPath(current == "/" ? "/" : current.chopped(1));
         QUrlQuery query;
+        if (!searchText.isEmpty()) {
+            url.setPath(current + "search");
+            query.addQueryItem("q", QUrl::toPercentEncoding(searchText));
+            query.addQueryItem("type", "link");
+            query.addQueryItem("sort", "relevance");
+            if (current != "/") query.addQueryItem("restrict_sr", "on");
+        }
         query.addQueryItem("raw_json", "1");
         query.addQueryItem("limit", current.contains("/comments/") ? "100" : "25");
         if (!cursor.isEmpty()) query.addQueryItem("after", cursor);
@@ -180,7 +213,7 @@ void Reader::fetch(int source)
             error = tr("Too many requests. Try again later.");
         } else if (status == 403 || status == 401 || r->url().path().contains("/login")) {
             error = source == Redlib ? tr("Redlib denied access. Try again later.")
-                                : tr("Reddit denied public access. Try Redlib from the menu.");
+                                : tr("Reddit denied public access. Choose a source in Settings.");
         } else if (r->error() != QNetworkReply::NoError && status != 404) {
             error = r->errorString();
         } else {
@@ -199,7 +232,7 @@ void Reader::fetch(int source)
             if (!result.valid) {
                 error = source == RedditApi ? tr("Unexpected Reddit API response.")
                       : source == Redlib ? tr("Redlib returned no readable page. Check the name or try later.")
-                                    : tr("No readable Reddit page. Try Redlib from the menu.");
+                                    : tr("No readable Reddit page. Choose a source in Settings.");
             } else if (cursor.isEmpty()) {
                 page = result;
             } else {

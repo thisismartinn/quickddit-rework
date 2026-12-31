@@ -7,8 +7,8 @@ ListView {
     property string route
     property bool stock: false
     property bool isThread: false
-    property bool offerRedlib: false
-    signal requestRedlib()
+    property bool showSettings: false
+    signal requestSettings()
     signal selected(string path)
     clip: true
     model: reader.rows
@@ -117,9 +117,9 @@ ListView {
         }
         Button {
             anchors.horizontalCenter: parent.horizontalCenter
-            visible: list.offerRedlib && !list.reader.busy && !list.count
-            text: qsTr("Use Redlib")
-            onClicked: list.requestRedlib()
+            visible: list.showSettings && !list.reader.busy && !list.count
+            text: qsTr("Settings")
+            onClicked: list.requestSettings()
         }
         Button {
             anchors.horizontalCenter: parent.horizontalCenter

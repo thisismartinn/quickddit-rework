@@ -33,9 +33,12 @@ public:
     QString message() const { return error; }
     bool more() const { return !page.next.isEmpty(); }
     Q_INVOKABLE void load(QString path, bool append = false);
+    Q_INVOKABLE void search(QString community, QString text);
     Q_INVOKABLE void cancel();
     Q_INVOKABLE void clear();
     Q_INVOKABLE QString lastCommunity() const;
+    Q_INVOKABLE QString startupSource(bool configured) const;
+    Q_INVOKABLE void rememberSource(QString name);
     Q_INVOKABLE bool useRedlibOnStart() const;
     Q_INVOKABLE void rememberRedlib(bool enabled);
 signals:
@@ -56,6 +59,6 @@ private:
     QNetworkReply *reply = nullptr;
     bool offline = false;
     bool redlib = false;
-    QString current, error, cursor;
+    QString current, error, cursor, searchText;
     PageData page;
 };

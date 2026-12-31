@@ -21,12 +21,15 @@ int main(int argc, char **argv)
     tls.setProtocol(QSsl::TlsV1_2OrLater);
     QSslConfiguration::setDefaultConfiguration(tls);
     OAuth oauth;
-    Reader feed, thread;
+    Reader feed, thread, search;
+    search.setOAuth(&oauth);
+    search.setProperty("api", true);
     feed.setOAuth(&oauth);
     thread.setOAuth(&oauth);
     QQuickView view;
     view.rootContext()->setContextProperty("reddit", &oauth);
     view.rootContext()->setContextProperty("feed", &feed);
+    view.rootContext()->setContextProperty("searchReader", &search);
     view.rootContext()->setContextProperty("discussion", &thread);
     view.setResizeMode(QQuickView::SizeRootObjectToView);
     view.setSource(QUrl("qrc:/main.qml"));

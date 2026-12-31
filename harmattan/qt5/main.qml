@@ -21,6 +21,7 @@ PageStackWindow {
     }
     function mode(name) {
         feed.clear()
+        searchReader.clear()
         discussion.clear()
         threadPath = ""
         community = feed.lastCommunity()
@@ -29,21 +30,33 @@ PageStackWindow {
         feed.redlib = discussion.redlib = name === "Redlib"
         feed.desktop = discussion.desktop = name === "Desktop"
         feed.offline = discussion.offline = name === "Saved"
-        if (name === "Public" || name === "Redlib" || apiMode)
-            feed.rememberRedlib(name === "Redlib")
+        feed.rememberSource(name)
         refresh("")
     }
+    function openThread(path) {
+        threadPath = path
+        discussion.load(path)
+        comments.positionViewAtBeginning()
+        app.pageStack.push(detail)
+    }
+    function selectSource(name) {
+        Qt.inputMethod.hide()
+        app.pageStack.pop(home)
+        mode(name)
+    }
     function setup() {
+        redirect.text = reddit.redirectUrl
+        settingsScroll.contentY = 0
         client.text = reddit.clientId
         app.pageStack.push(settings)
     }
-    Component.onCompleted: mode(reddit.clientId ? "API" : feed.useRedlibOnStart() ? "Redlib" : "Public")
+    Component.onCompleted: mode(feed.startupSource(!!reddit.clientId))
 
     Connections {
         target: reddit
         function onAuthorized() {
             callback.text = ""
-            if (app.pageStack.currentPage === settings) app.pageStack.pop()
+            if (app.pageStack.currentPage === settings) app.pageStack.pop(home)
             app.mode("API")
         }
     }
@@ -54,7 +67,6 @@ PageStackWindow {
         busy: feed.busy
         onHeaderClicked: posts.positionViewAtBeginning()
         tools: ToolBarLayout {
-            ToolIcon { platformIconId: "toolbar-back-dimmed"; enabled: false }
             ToolIcon {
                 platformIconId: "toolbar-list"
                 enabled: !feed.offline
@@ -65,10 +77,6 @@ PageStackWindow {
                 enabled: !feed.busy
                 onClicked: app.refresh(app.sortPath)
             }
-            ToolIcon {
-                iconSource: "image://theme/icon-l-user-guide-main-view"
-                onClicked: app.setup()
-            }
             ToolIcon { platformIconId: "toolbar-view-menu"; onClicked: actions.open() }
         }
         Entries {
@@ -77,14 +85,9 @@ PageStackWindow {
             reader: feed
             stock: app.apiMode
             route: app.listing
-            offerRedlib: app.sourceName === "Public"
-            onRequestRedlib: confirmRedlib.open()
-            onSelected: {
-                app.threadPath = path
-                discussion.load(path)
-                comments.positionViewAtBeginning()
-                app.pageStack.push(detail)
-            }
+            showSettings: true
+            onRequestSettings: app.pageStack.push(preferences)
+            onSelected: app.openThread(path)
         }
         Menu {
             id: sorts
@@ -109,18 +112,52 @@ PageStackWindow {
                     visible: app.apiMode
                     onClicked: { app.community = ""; app.refresh("") }
                 }
-                MenuItem { text: qsTr("Reddit API settings"); onClicked: app.setup() }
-                MenuItem { text: qsTr("Reading source"); onClicked: sources.open() }
+                MenuItem {
+                    text: qsTr("Search posts")
+                    visible: app.apiMode
+                    onClicked: {
+                        searchPage.localOnly = !!app.community
+                        app.pageStack.push(searchPage)
+                    }
+                }
+                MenuItem { text: qsTr("Settings"); onClicked: app.pageStack.push(preferences) }
             }
         }
-        Menu {
-            id: sources
-            MenuLayout {
-                MenuItem { text: qsTr("Reddit API"); onClicked: app.setup() }
-                MenuItem { text: qsTr("Use public pages"); onClicked: app.mode("Public") }
-                MenuItem { text: qsTr("Use Redlib"); onClicked: confirmRedlib.open() }
-                MenuItem { text: qsTr("Read saved pages"); onClicked: app.mode("Saved") }
-                MenuItem { text: qsTr("Desktop login"); onClicked: app.mode("Desktop") }
+    }
+
+    AbstractPage {
+        id: preferences
+        title: qsTr("Settings")
+        tools: ToolBarLayout {
+            ToolIcon { anchors.left: parent.left; platformIconId: "toolbar-back"; onClicked: app.pageStack.pop() }
+        }
+        Flickable {
+            anchors.fill: parent
+            clip: true
+            contentHeight: choices.height + 32
+            Column {
+                id: choices
+                x: 16
+                y: 16
+                width: parent.width - 32
+                spacing: 12
+                Label {
+                    width: parent.width
+                    font.bold: true
+                    text: qsTr("Reading source") + " · " + app.sourceName
+                }
+                Button { width: parent.width; text: qsTr("Reddit API settings"); onClicked: app.setup() }
+                Label {
+                    width: parent.width
+                    font.pixelSize: 22
+                    text: reddit.signedIn ? qsTr("Signed in to Reddit") :
+                          reddit.clientId ? qsTr("Installed app configured") : qsTr("Requires a Reddit client ID")
+                }
+                Label { text: qsTr("Other sources"); font.bold: true; width: parent.width }
+                Button { width: parent.width; text: qsTr("Public Reddit pages"); onClicked: app.selectSource("Public") }
+                Button { width: parent.width; text: qsTr("Redlib · third party"); onClicked: confirmRedlib.open() }
+                Button { width: parent.width; text: qsTr("Saved pages · offline"); onClicked: app.selectSource("Saved") }
+                Button { width: parent.width; text: qsTr("Desktop login · SSH"); onClicked: app.selectSource("Desktop") }
             }
         }
         QueryDialog {
@@ -129,7 +166,79 @@ PageStackWindow {
             message: qsTr("redlib.hbubli.cc will see your IP address and the pages you read. No Reddit credentials are sent.")
             acceptButtonText: qsTr("Use Redlib")
             rejectButtonText: qsTr("Cancel")
-            onAccepted: app.mode("Redlib")
+            onAccepted: app.selectSource("Redlib")
+        }
+    }
+
+    AbstractPage {
+        id: searchPage
+        title: qsTr("Search posts")
+        busy: searchReader.busy
+        property bool localOnly: false
+        property bool submitted: false
+        property string route: "/"
+        tools: ToolBarLayout {
+            ToolIcon {
+                anchors.left: parent.left
+                platformIconId: "toolbar-back"
+                onClicked: {
+                    searchReader.clear()
+                    keywords.text = ""
+                    app.pageStack.pop()
+                }
+            }
+        }
+        Column {
+            id: searchForm
+            x: 16
+            y: 8
+            width: parent.width - 32
+            spacing: 8
+            TextField {
+                id: keywords
+                width: parent.width
+                placeholderText: qsTr("Search for posts")
+                maximumLength: 256
+                onTextChanged: { searchPage.submitted = false; searchReader.clear() }
+                onAccepted: if (runSearch.enabled) runSearch.clicked()
+            }
+            Row {
+                width: parent.width
+                spacing: 8
+                Button {
+                    width: parent.width - runSearch.width - 8
+                    enabled: !!app.community
+                    text: searchPage.localOnly ? "r/" + app.community : qsTr("All Reddit")
+                    onClicked: {
+                        searchPage.submitted = false
+                        searchPage.localOnly = !searchPage.localOnly
+                        searchReader.clear()
+                    }
+                }
+                Button {
+                    id: runSearch
+                    width: 144
+                    text: qsTr("Search")
+                    enabled: !!keywords.text.trim() && !searchReader.busy
+                    onClicked: {
+                        Qt.inputMethod.hide()
+                        var sub = searchPage.localOnly ? app.community : ""
+                        searchPage.route = sub ? "/r/" + sub + "/" : "/"
+                        searchPage.submitted = true
+                        searchReader.search(sub, keywords.text)
+                        results.positionViewAtBeginning()
+                    }
+                }
+            }
+        }
+        Entries {
+            id: results
+            anchors { top: searchForm.bottom; topMargin: 12; left: parent.left; right: parent.right; bottom: parent.bottom }
+            reader: searchReader
+            stock: true
+            route: searchPage.route
+            visible: searchPage.submitted
+            onSelected: app.openThread(path)
         }
     }
 
@@ -183,6 +292,7 @@ PageStackWindow {
             }
         }
         Flickable {
+            id: settingsScroll
             anchors.fill: parent
             contentHeight: form.height + 32
             clip: true
@@ -204,15 +314,27 @@ PageStackWindow {
                     maximumLength: 128
                     readOnly: reddit.busy || !!reddit.loginUrl
                 }
+                Label { width: parent.width; text: qsTr("Redirect URL for sign-in") }
+                TextField {
+                    id: redirect
+                    width: parent.width
+                    placeholderText: "http://127.0.0.1:8080/"
+                    inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
+                    maximumLength: 256
+                    readOnly: reddit.busy || !!reddit.loginUrl
+                }
+                Label {
+                    width: parent.width
+                    font.pixelSize: 22
+                    text: qsTr("Match the URL registered on Reddit exactly, including the port, path and final slash.")
+                }
                 Button {
-                    text: qsTr("Use Reddit API")
+                    text: qsTr("Save and use Reddit API")
                     width: parent.width
                     enabled: !reddit.busy && !reddit.loginUrl
                     onClicked: {
-                        if (!reddit.configure(client.text)) return
-                        Qt.inputMethod.hide()
-                        app.pageStack.pop()
-                        app.mode("API")
+                        if (!reddit.configure(client.text, redirect.text)) return
+                        app.selectSource("API")
                     }
                 }
                 Label {
@@ -223,7 +345,7 @@ PageStackWindow {
                 }
                 Label {
                     width: parent.width
-                    text: qsTr("Optional personal feed: set your app redirect URI to http://127.0.0.1:8765/ and approve read access in your browser.")
+                    text: qsTr("For a personal front page, sign in and approve read access in the browser.")
                     textFormat: Text.PlainText
                 }
                 Button {
@@ -231,7 +353,7 @@ PageStackWindow {
                     width: parent.width
                     enabled: !reddit.busy
                     onClicked: {
-                        if (!reddit.loginUrl && reddit.configure(client.text)) reddit.begin()
+                        if (!reddit.loginUrl && reddit.configure(client.text, redirect.text)) reddit.begin()
                         if (reddit.loginUrl) Qt.openUrlExternally(reddit.loginUrl)
                     }
                 }
@@ -260,8 +382,7 @@ PageStackWindow {
                         discussion.clear()
                         reddit.forget()
                         client.text = callback.text = ""
-                        app.pageStack.pop()
-                        app.mode("Public")
+                        app.selectSource("Public")
                     }
                 }
             }
