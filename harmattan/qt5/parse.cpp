@@ -135,3 +135,67 @@ PageData parsePage(const QByteArray &bytes, bool discussion)
     }
     return page;
 }
+
+// Redlib renders posts and comments as HTML. Keep only text and validated
+// routes. Never load remote resources, forms or scripts from the document.
+PageData parseRedlib(const QByteArray &bytes, bool discussion)
+{
+    const QString html = QString::fromUtf8(bytes);
+    using Re = QRegularExpression;
+    const auto multiline = Re::DotMatchesEverythingOption;
+    static const Re author(R"re(<(?:a|span) class="(?:post|comment)_author\b[^"]*"[^>]*>([^<]*)<)re");
+    static const Re next(R"re(<a\s+href="\?[^"]*\bafter=(t3_[a-zA-Z0-9]+)")re");
+    static const Re heading(R"re(<h2 class="post_title"[^>]*>(.*?)</h2>)re", multiline);
+    static const Re link(R"re(<a\s+href="(/r/\w+/comments/[a-zA-Z0-9]+/[^"]*)"[^>]*>(.*?)</a>)re", multiline);
+    static const Re title(R"re(<h1 class="post_title"[^>]*>(.*?)</h1>)re", multiline);
+    static const Re flair(R"re(<a\b[^>]*class="post_flair"[^>]*>.*?</a>)re", multiline);
+    static const Re postUrl(R"re(<a id="post_url"\s+href="([^"]+)")re");
+    static const Re path(R"re(<meta property="og:url"\s+content="([^"]+)")re");
+    static const Re postBody(R"re(<div class="post_body">(.*?)</div>\s*<div class="post_score")re", multiline);
+    static const Re comments(R"re(<div\s+id="([a-zA-Z0-9]+)" class="comment"[^>]*>)re");
+    static const Re body(R"re(<div class="comment_body\b[^"]*">(.*?)</div>\s*<blockquote class="replies")re", multiline);
+    PageData result;
+    if (!discussion) {
+        static const Re post(R"re(<div class="post(?: [^"]*)?"\s+id="([a-zA-Z0-9]+)")re");
+        auto entries = post.globalMatch(html);
+        while (entries.hasNext() && result.rows.size() < 100) {
+            auto entry = entries.next();
+            int end = entries.hasNext() ? entries.peekNext().capturedStart() : html.size();
+            QString block = html.mid(entry.capturedEnd(), end - entry.capturedEnd());
+            auto a = link.match(heading.match(block).captured(1));
+            LinkObject item;
+            item.setFullname("t3_" + entry.captured(1));
+            item.setPermalink(discussionPath(a.captured(1)));
+            item.setTitle(plain(a.captured(2)));
+            item.setAuthor(plain(author.match(block).captured(1)));
+            add(result, item, false);
+        }
+        result.next = next.match(html).captured(1);
+        result.valid = !result.rows.isEmpty() || html.contains("<center>No posts were found.</center>");
+        return result;
+    }
+
+    auto replies = comments.globalMatch(html);
+    const QString header = replies.hasNext() ? html.left(replies.peekNext().capturedStart()) : html;
+    LinkObject item;
+    item.setPermalink(discussionPath(path.match(header).captured(1)));
+    item.setFullname("t3_" + item.permalink().section('/', 4, 4));
+    item.setTitle(plain(title.match(header).captured(1).remove(flair)));
+    item.setAuthor(plain(author.match(header).captured(1)));
+    item.setText(plain(postBody.match(header).captured(1)));
+    item.setUrl(QUrl(plain(postUrl.match(header).captured(1))));
+    add(result, item, false);
+    if (result.rows.isEmpty()) return {};
+    while (replies.hasNext() && result.rows.size() <= 200) {
+        auto comment = replies.next();
+        int end = replies.hasNext() ? replies.peekNext().capturedStart() : html.size();
+        QString block = html.mid(comment.capturedEnd(), end - comment.capturedEnd());
+        LinkObject reply;
+        reply.setFullname("t1_" + comment.captured(1));
+        reply.setAuthor(plain(author.match(block).captured(1)));
+        reply.setText(plain(body.match(block).captured(1)));
+        add(result, reply, true);
+    }
+    result.valid = true;
+    return result;
+}

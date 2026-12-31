@@ -1,16 +1,24 @@
 # Quickddit for Nokia N9 and N950
 
-This fork adds a read-only Qt 5 reader for MeeGo Harmattan PR1.3. Alpha 2
-requires no Reddit API key.
+This fork adds a read-only Qt 5 reader for MeeGo Harmattan PR1.3. Alpha 3
+can read public posts and comments on the phone without SSH, a computer,
+a Reddit login or an API key.
+
+**On the N9**, open the bottom-right menu, tap **Use Redlib** and confirm.
+Enter a subreddit such as `nokia_n9` and tap **Open**. Quickddit remembers
+this setting. The independent service `redlib.hbubli.cc` can see your IP
+address and the pages you request. Choose **Use public pages** to switch
+back to Reddit directly.
 
 ## Do I need to sign in to read live Reddit?
 
-**Only Desktop login requires a Reddit account.** Quickddit starts in public
+**Only Desktop login requires a Reddit account.** On first launch Quickddit starts in public
 mode and tries to load live posts directly on the phone. Reddit may refuse
 anonymous requests even when your internet connection works.
 
 | Mode | Reddit login | Desktop connection | What you can read |
 | --- | --- | --- | --- |
+| Use Redlib | No | No | Public posts and comments via a third-party Redlib server |
 | Public pages (default) | No | No | Live posts and comments when Reddit serves readable public pages or feeds |
 | Desktop login | Yes | Required throughout browsing | Live posts and comments requested through Reddit's GraphQL service |
 | Read saved pages | No | No | HTML files already on the phone, even offline |
@@ -20,12 +28,15 @@ once and disconnecting the computer will stop new posts and comments from
 loading in that mode. Choose **Use public pages** to go back to direct
 browsing. Stop the companion with Ctrl+C to end its session.
 
-**Test status** — Reddit denied anonymous access during development. The
+**Test status** — The Qt reader loaded live posts, a second page and
+comments through Redlib on desktop. Direct anonymous requests to Reddit
+were denied during development. The
 companion passed tests with simulated responses. Live signed-in browsing
 and operation on a physical N9 remain unverified.
 
 [Install on the N9](harmattan/qt5/README.md#install) ·
-[Set up desktop login and test live access](harmattan/qt5/README.md#desktop-login-experimental) ·
+[Read through Redlib](harmattan/qt5/README.md#read-through-redlib) ·
+[Set up optional desktop login](harmattan/qt5/README.md#desktop-login-experimental) ·
 [Try saved pages](harmattan/qt5/README.md#saved-pages-and-device-smoke-test)
 
 ## Original Quickddit clients

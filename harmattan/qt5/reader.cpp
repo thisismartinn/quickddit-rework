@@ -1,3 +1,4 @@
+#include <QSet>
 #include "relay.h"
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -9,6 +10,18 @@
 #include <QDir>
 #include <QFile>
 #include <QRegularExpression>
+
+static const QString redlibOrigin = QStringLiteral("https://redlib.hbubli.cc");
+
+bool Reader::useRedlibOnStart() const
+{
+    return QSettings().value("publicFrontend").toString() == redlibOrigin;
+}
+
+void Reader::rememberRedlib(bool enabled)
+{
+    QSettings().setValue("publicFrontend", enabled ? redlibOrigin : QString());
+}
 
 Reader::Reader(QObject *parent) : QObject(parent) {}
 
@@ -52,7 +65,7 @@ void Reader::load(QString path, bool append)
     lastDesktop = desktop;
     current = path;
     cursor = append ? page.next : QString();
-    if (!desktop && !path.contains("/comments/"))
+    if (!desktop && !offline && !path.contains("/comments/"))
         QSettings().setValue("community", path.section('/', 2, 2));
     error.clear();
     if (desktop) {
@@ -73,17 +86,26 @@ void Reader::load(QString path, bool append)
         emit changed();
         return;
     }
-    fetch(0);
+    fetch(redlib ? 3 : 0);
     emit changed();
 }
 
 void Reader::fetch(int source)
 {
     QUrl url(source == 1 ? "https://old.reddit.com" : "https://www.reddit.com");
-    url.setPath(current + (source == 2 ? ".rss" : ""));
+    if (source == 3) {
+        url = QUrl(redlibOrigin);
+        url.setPath(current.chopped(1));
+    } else {
+        url.setPath(current + (source == 2 ? ".rss" : ""));
+    }
     if (!cursor.isEmpty()) url.setQuery("after=" + cursor);
     QNetworkRequest request(url);
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::SameOriginRedirectPolicy);
+    if (source == 3) {
+        request.setAttribute(QNetworkRequest::CookieLoadControlAttribute, QNetworkRequest::Manual);
+        request.setAttribute(QNetworkRequest::CookieSaveControlAttribute, QNetworkRequest::Manual);
+    }
     request.setRawHeader("User-Agent", "Quickddit/2.0 (MeeGo Harmattan)");
     auto r = reply = network.get(request);
     QTimer::singleShot(25000, r, [r] { if (r->isRunning()) r->abort(); });
@@ -96,24 +118,38 @@ void Reader::fetch(int source)
         reply = nullptr;
         int status = r->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         if (status == 429) {
-            error = tr("Reddit is limiting requests. Try again later.");
+            error = tr("Too many requests. Try again later.");
         } else if (status == 403 || status == 401 || r->url().path().contains("/login")) {
-            error = tr("Reddit denied anonymous access. Try another community or open Reddit in a browser.");
+            error = source == 3 ? tr("Redlib denied access. Try again later.")
+                                : tr("Reddit denied public access. Try Redlib from the menu.");
         } else if (r->error() != QNetworkReply::NoError && status != 404) {
             error = r->errorString();
         } else {
-            auto result = status == 200 ? parsePage(r->readAll(), current.contains("/comments/")) : PageData{};
+            PageData result;
+            if (status == 200) {
+                bool thread = current.contains("/comments/");
+                result = source == 3 ? parseRedlib(r->readAll(), thread) : parsePage(r->readAll(), thread);
+            }
             if (!result.valid && source < 2) {
                 fetch(source + 1);
                 return;
             }
             if (!result.valid) {
-                error = tr("No readable public page. Check the community name or try later.");
+                error = source == 3 ? tr("Redlib returned no readable page. Check the name or try later.")
+                                    : tr("No readable Reddit page. Try Redlib from the menu.");
             } else if (cursor.isEmpty()) {
                 page = result;
             } else {
-                page.rows += result.rows;
-                page.next = result.next == cursor ? QString() : result.next;
+                QSet<QString> known;
+                for (const auto &row : page.rows)
+                    known.insert(row.toMap().value("id").toString());
+                const int oldSize = page.rows.size();
+                for (const auto &row : result.rows) {
+                    const QString id = row.toMap().value("id").toString();
+                    if (id.isEmpty() || !known.contains(id)) page.rows.append(row);
+                    known.insert(id);
+                }
+                page.next = result.next == cursor || oldSize == page.rows.size() ? QString() : result.next;
             }
         }
         emit changed();

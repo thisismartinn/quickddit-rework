@@ -6,6 +6,8 @@ ListView {
     property var reader
     property string route
     property bool isThread: false
+    property bool offerRedlib: false
+    signal requestRedlib()
     signal selected(string path)
     clip: true
     model: reader.rows
@@ -70,6 +72,12 @@ ListView {
             textFormat: Text.PlainText
             visible: !list.reader.busy && text.length > 0
             text: list.reader.message || (list.count ? "" : qsTr("No public entries found."))
+        }
+        Button {
+            anchors.horizontalCenter: parent.horizontalCenter
+            visible: list.offerRedlib && !list.reader.busy && !list.count
+            text: qsTr("Use Redlib")
+            onClicked: list.requestRedlib()
         }
         Button {
             anchors.horizontalCenter: parent.horizontalCenter

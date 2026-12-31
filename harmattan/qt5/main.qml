@@ -4,6 +4,7 @@ import com.nokia.meego 2.0
 PageStackWindow {
     id: app
     initialPage: home
+    property bool viaRedlib: false
     property bool paired: false
     property bool savedPages: false
     property string community: feed.lastCommunity()
@@ -11,16 +12,25 @@ PageStackWindow {
     property string listing: "/r/" + community + "/" + sortPath
     property string threadPath: ""
 
+    Component.onCompleted: {
+        viaRedlib = feed.useRedlibOnStart()
+        feed.redlib = discussion.redlib = viaRedlib
+        feed.load(listing)
+    }
     Binding { target: theme; property: "inverted"; value: true }
 
-    function mode(saved, desktop) {
-        if (paired && !desktop) {
+    function mode(saved, desktop, useRedlib) {
+        if ((paired && !desktop) || (savedPages && !saved)) {
             community = feed.lastCommunity()
             field.text = community
         }
         feed.clear()
         discussion.clear()
         threadPath = ""
+        viaRedlib = !!useRedlib
+        feed.redlib = discussion.redlib = viaRedlib
+        if (!saved && !desktop)
+            feed.rememberRedlib(viaRedlib)
         savedPages = saved
         paired = desktop
         feed.offline = discussion.offline = saved
@@ -32,6 +42,15 @@ PageStackWindow {
         sortPath = sort
         feed.load(listing)
         posts.positionViewAtBeginning()
+    }
+
+    QueryDialog {
+        id: confirmRedlib
+        titleText: qsTr("Use Redlib?")
+        message: qsTr("redlib.hbubli.cc will see your IP address and which communities and threads you read. Quickddit will remember this choice. Choose Use public pages to switch back.")
+        acceptButtonText: qsTr("Use Redlib")
+        rejectButtonText: qsTr("Cancel")
+        onAccepted: app.mode(false, false, true)
     }
 
     Page {
@@ -86,6 +105,7 @@ PageStackWindow {
             wrapMode: Text.NoWrap
             text: !go.enabled ? qsTr("Enter a subreddit name") :
                   "r/" + app.community + "  ·  " +
+                  (app.viaRedlib ? "Redlib · " : "") +
                   (app.paired ? qsTr("Desktop") + " · " : "") +
                   (app.savedPages ? qsTr("Saved pages") : app.sortPath === "" ? qsTr("Hot") : app.sortPath === "new/" ? qsTr("New") : qsTr("Top"))
         }
@@ -93,6 +113,8 @@ PageStackWindow {
             id: posts
             anchors { top: caption.bottom; bottom: parent.bottom; left: parent.left; right: parent.right }
             reader: feed
+            offerRedlib: !app.viaRedlib && !app.paired && !app.savedPages
+            onRequestRedlib: confirmRedlib.open()
             route: app.listing
             onSelected: {
                 app.threadPath = path
@@ -104,20 +126,27 @@ PageStackWindow {
         Menu {
             id: actions
             MenuLayout {
-                MenuItem { visible: !app.savedPages; text: qsTr("Show hot posts"); onClicked: app.refresh("") }
-                MenuItem { visible: !app.savedPages; text: qsTr("Show new posts"); onClicked: app.refresh("new/") }
-                MenuItem { visible: !app.savedPages; text: qsTr("Show top posts"); onClicked: app.refresh("top/") }
+                MenuItem {
+                    text: app.viaRedlib ? qsTr("Use public pages") : qsTr("Use Redlib")
+                    onClicked: {
+                        if (app.viaRedlib) app.mode(false, false, false)
+                        else confirmRedlib.open()
+                    }
+                }
+                MenuItem { visible: !app.savedPages && app.sortPath !== ""; text: qsTr("Show hot posts"); onClicked: app.refresh("") }
+                MenuItem { visible: !app.savedPages && app.sortPath !== "new/"; text: qsTr("Show new posts"); onClicked: app.refresh("new/") }
+                MenuItem { visible: !app.savedPages && app.sortPath !== "top/"; text: qsTr("Show top posts"); onClicked: app.refresh("top/") }
                 MenuItem {
                     text: app.savedPages ? qsTr("Read online") : qsTr("Read saved pages")
-                    onClicked: app.mode(!app.savedPages, false)
+                    onClicked: app.mode(!app.savedPages, false, app.savedPages && feed.useRedlibOnStart())
                 }
                 MenuItem {
                     text: app.paired ? qsTr("Use public pages") : qsTr("Desktop login")
-                    onClicked: app.mode(false, !app.paired)
+                    onClicked: app.mode(false, !app.paired, false)
                 }
             }
         }
-        Component.onCompleted: feed.load(app.listing)
+
     }
 
     Page {

@@ -35,6 +35,32 @@ int main(int argc, char **argv)
     CHECK(!parsePage("<feed><entry>", false).valid);
     CHECK(!parsePage("<html>Sign in</html>", false).valid);
     CHECK(!parsePage("<shreddit-post post-title='Bad' permalink='/r/x/../../x'>", false).valid);
+    CHECK(!parseRedlib("<html>Access denied</html>", false).valid);
+    auto listing = parseRedlib(R"(
+      <div class="post stickied" id="abc">
+      <a class="post_author " href="/u/amy">u/amy</a>
+      <h2 class="post_title"><a href="/r/test/search">News</a>
+      <a href="/r/test/comments/abc/title/">Test &amp; title</a></h2></div>
+      <a href="?sort=hot&amp;after=t3_abc">NEXT</a>)", false);
+    CHECK(listing.valid && listing.rows.size() == 1 && listing.next == "t3_abc");
+    CHECK(listing.rows.first().toMap()["title"] == "Test & title");
+    CHECK(listing.rows.first().toMap()["path"] == "/r/test/comments/abc/");
+    auto replies = parseRedlib(R"(
+      <meta property="og:url" content="/r/test/comments/abc/title/">
+      <h1 class="post_title"><a class="post_flair">News</a>Title</h1>
+      <a id="post_url" href="file:///etc/passwd">unsafe</a>
+      <div class="post_body"><div class="md">Hello</div></div>
+      <div class="post_score"></div>
+      <div id="a" class="comment"><a class="comment_author ">u/amy</a>
+      <div class="comment_body "><div class="md">First</div></div><blockquote class="replies">
+      <div id="b" class="comment"><a class="comment_author ">u/bob</a>
+      <div class="comment_body ">Second</div><blockquote class="replies">)", true);
+    CHECK(replies.valid && replies.rows.size() == 3);
+    CHECK(replies.rows.first().toMap()["title"] == "Title");
+    CHECK(replies.rows.first().toMap()["body"] == "Hello");
+    CHECK(replies.rows.first().toMap()["url"].toString().isEmpty());
+    CHECK(replies.rows.last().toMap()["author"] == "u/bob");
+    CHECK(replies.rows.last().toMap()["body"] == "Second");
     qInfo() << "Parser tests passed";
     if (argc > 1) {
         QFile input(argv[1]);

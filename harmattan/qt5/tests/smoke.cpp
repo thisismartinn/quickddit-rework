@@ -45,6 +45,30 @@ int main(int argc, char **argv)
         QTimer::singleShot(10000, [&] { app.exit(1); });
         return app.exec();
     }
+    if (app.arguments().contains("--redlib")) {
+        reader.setProperty("redlib", true);
+        int step = 0, count = 0;
+        QString thread;
+        QObject::connect(&reader, &Reader::changed, [&] {
+            if (reader.busy()) return;
+            auto rows = reader.rows();
+            qInfo() << step << reader.message() << rows.size() << "entries";
+            if (!reader.message().isEmpty() || rows.isEmpty()) return app.exit(1);
+            if (step++ == 0) {
+                thread = rows.first().toMap()["path"].toString();
+                count = rows.size();
+                if (thread.isEmpty() || !reader.more()) return app.exit(1);
+                reader.load("/r/technology/", true);
+            } else if (step == 2) {
+                if (rows.size() <= count) return app.exit(1);
+                reader.load(thread);
+            } else {
+                app.exit(rows.size() > 1 && !rows.last().toMap()["body"].toString().isEmpty() ? 0 : 1);
+            }
+        });
+        QTimer::singleShot(0, [&] { reader.load("/r/technology/"); });
+        return app.exec();
+    }
     if (app.arguments().contains("--live")) {
         qInfo() << QSslSocket::sslLibraryVersionString();
         QObject::connect(&reader, &Reader::changed, [&] {
@@ -55,6 +79,11 @@ int main(int argc, char **argv)
         QTimer::singleShot(0, [&] { reader.load("/r/technology/"); });
         return app.exec();
     }
+    if (reader.useRedlibOnStart()) return 1;
+    reader.rememberRedlib(true);
+    if (!Reader().useRedlibOnStart()) return 1;
+    reader.rememberRedlib(false);
+    if (reader.useRedlibOnStart()) return 1;
     QString folder = home.path() + "/MyDocs/Quickddit/";
     if (!QDir().mkpath(folder)) return 1;
     for (QString name : {"technology.html", "n9test.html"})

@@ -1,14 +1,14 @@
-# Quickddit for Nokia N9 / N950 • Qt 5 alpha 2
+# Quickddit for Nokia N9 / N950 • Qt 5 alpha 3
 
 This is a separate read-only Harmattan PR1.3 target. It reuses Quickddit's
 Thing and LinkObject classes and launcher icon. The original Qt 4 project
 still references the missing appsettings.cpp. Leave that project alone and
 build this directory instead.
 
-**Live access is unverified.** The development network received a page
-without posts and an anonymous access denial from Reddit. TLS support alone
-cannot fix this. The parser and saved-page workflow passed host tests.
-The ARM app has not been run on a phone.
+**For phone-only browsing choose Use Redlib in the menu.** Live
+listings, pagination and comments worked in the desktop Qt reader test.
+Direct anonymous access to Reddit and signed-in desktop access can fail.
+The ARM package still needs testing on an N9.
 
 The reader opens r/technology initially. Enter a subreddit and tap Open to
 load or refresh it. Use the menu for Hot, New or Top. Tap a title for
@@ -38,6 +38,27 @@ QtNetwork loads OpenSSL 3 and the runtime CA store from /opt/qt5. TLS 1.2
 is the minimum. Certificate checks stay enabled. Check the system clock
 if HTTPS validation fails.
 
+## Read through Redlib
+
+1. Launch Quickddit and tap the bottom-right menu → **Use Redlib**.
+   The same button appears below an empty direct Reddit feed.
+2. Confirm the server name. The phone will contact
+   [redlib.hbubli.cc](https://redlib.hbubli.cc) over HTTPS. This is an
+   independent [Redlib](https://github.com/redlib-org/redlib) instance.
+   Its operator sees your IP address and the communities and threads you
+   open. Quickddit sends no Reddit login or cookies in this mode.
+3. Type a subreddit name such as `technology` or `nokia_n9` and tap
+   **Open**. Tap a post to read up to 200 replies from the returned page.
+   Use **Load more** at the bottom of the feed for another page of posts.
+4. Quickddit remembers your choice on the next launch. To stop using
+   Redlib, choose **Use public pages** from the menu.
+
+No companion, SSH connection or account is needed. This is public reading
+only. A community server can be unavailable, rate limited or show stale
+content. The app does not automatically forward requests to other instances.
+If a thread fails, go back and try another post. Opening an external link
+uses the phone browser.
+
 ## Desktop login (experimental)
 
 The Harmattan Qt 5 runtime lacks a modern WebView. A desktop running
@@ -48,7 +69,7 @@ the N9 over SSH. No Reddit app registration or API key is required.
 Use only a desktop and phone you trust. Other programs running as the
 same phone user can request readable threads while connected.
 
-1. Install the alpha 2 package and verify that you can SSH into the N9
+1. Install the alpha 3 package and verify that you can SSH into the N9
    as the **same normal user** who launches Quickddit. Check the host
    fingerprint. Use your phone address or SSH alias in place of the
    example below. Do not use root.
@@ -98,7 +119,7 @@ Copy tests/technology.html and tests/n9test.html (Quickddit/ in the installer ZI
 in the bottom right menu, enter technology and tap Open. Tap Nokia N9
 offline test. Check that the example reply appears and Back restores the
 feed. Test rotation, keyboard input and edge swipes. Choose **Read online**
-to return to live pages. Each launch starts online.
+to return to live pages. The last chosen public source is used on restart.
 
 You can also save a fully rendered public Reddit listing as
 `<subreddit>.html` and each discussion as `<post-id>.html` in that directory.
@@ -135,9 +156,11 @@ Qt 5.15 development tools. In tests/ run
 
     qmake tests.pro && make && QT_QPA_PLATFORM=offscreen ./tests
     qmake smoke.pro && make && QT_QPA_PLATFORM=offscreen ./smoke
+    QT_QPA_PLATFORM=offscreen ./smoke --redlib
     QT_QPA_PLATFORM=offscreen ./smoke --live
 
-The last test requires a real anonymous listing and fails when Reddit
+The Redlib test contacts redlib.hbubli.cc for two feed pages and a thread.
+The last test requires a real anonymous Reddit listing and fails when Reddit
 denies access. From tests/ run `python3 -B ../companion/test_reader.py ./smoke`
 to exercise the desktop companion and actual Qt socket relay using simulated
 Reddit responses. The test starts the relay locally without SSH. The
