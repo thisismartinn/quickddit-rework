@@ -3,7 +3,7 @@
 #include <QGuiApplication>
 #include <QQuickView>
 #include <QQmlContext>
-#include <QDBusConnection>
+#include "launcher.h"
 #include <QSslConfiguration>
 #include "reader.h"
 
@@ -14,9 +14,13 @@ int main(int argc, char **argv)
     QGuiApplication app(argc, argv);
     app.setOrganizationName("Quickddit");
     app.setApplicationName("Quickddit");
-    auto bus = QDBusConnection::sessionBus();
-    if (bus.isConnected() && !bus.registerService("org.quickddit.Reader"))
-        return 0;
+    Launcher launcher;
+    const auto result = launcher.start();
+    if (result == Launcher::Resumed) return 0;
+    if (result == Launcher::Failed) {
+        qWarning("Could not connect to or start the Quickddit launcher socket");
+        return 1;
+    }
     auto tls = QSslConfiguration::defaultConfiguration();
     tls.setProtocol(QSsl::TlsV1_2OrLater);
     QSslConfiguration::setDefaultConfiguration(tls);
@@ -36,5 +40,6 @@ int main(int argc, char **argv)
     if (view.status() == QQuickView::Error)
         return 1;
     view.showFullScreen();
+    launcher.attach(&view);
     return app.exec();
 }

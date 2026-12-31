@@ -1,9 +1,9 @@
 TEMPLATE = app
 TARGET = quickddit
-QT += quick network dbus
+QT += quick network
 CONFIG += c++17 qtquickcompiler
 INCLUDEPATH += ../../src
-SOURCES += main.cpp oauth.cpp relay.cpp reader.cpp parse.cpp ../../src/linkobject.cpp ../../src/thing.cpp
-HEADERS += oauth.h reader.h relay.h
+SOURCES += main.cpp launcher.cpp oauth.cpp relay.cpp reader.cpp parse.cpp ../../src/linkobject.cpp ../../src/thing.cpp
+HEADERS += launcher.h oauth.h reader.h relay.h
 RESOURCES += qml.qrc
 SOURCES += qr/qrcodegen.cpp

@@ -20,7 +20,7 @@ int main(int argc, char **argv)
     char c;
     while (line.size() < 4096 && read(0, &c, 1) == 1 && c != '\n')
         line.append(c);
-    if (!line.startsWith("https://www.reddit.com/api/v1/authorize.compact?")
+    if (!line.startsWith("https://www.reddit.com/api/v1/authorize?")
         || line.size() >= 4096 || line.contains('\r') || line.contains('\0'))
         return 2;
 

@@ -15,7 +15,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 PORT = 38471
-PREFIX = "https://www.reddit.com/api/v1/authorize.compact?"
+PREFIX = "https://www.reddit.com/api/v1/authorize?"
 NETWORKS = [ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")]
 
 

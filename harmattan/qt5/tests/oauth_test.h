@@ -115,6 +115,12 @@ inline int oauthTest()
         if (auth.configure("sample_id", bad)) return oauthFailure(__LINE__);
     if (!auth.configure("sample_id", "http://127.0.0.1:8080")) return oauthFailure(__LINE__);
     auth.begin();
+    const QUrl approval(auth.loginUrl());
+    if (approval.adjusted(QUrl::RemoveQuery) != QUrl("https://www.reddit.com/api/v1/authorize")
+        || QUrlQuery(approval).queryItemValue("client_id") != "sample_id"
+        || QUrlQuery(approval).queryItemValue("scope") != "read"
+        || QUrlQuery(approval).queryItemValue("response_type") != "code")
+        return oauthFailure(__LINE__);
     const auto png = QByteArray::fromBase64(auth.loginQr().section(',', 1).toLatin1());
     if (QImage::fromData(png).isNull()) return oauthFailure(__LINE__);
     if (QUrlQuery(QUrl(auth.loginUrl())).queryItemValue("redirect_uri", QUrl::FullyDecoded)

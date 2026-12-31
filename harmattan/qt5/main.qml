@@ -428,7 +428,7 @@ PageStackWindow {
                 Label {
                     width: parent.width
                     visible: !reddit.wifiActive && !!reddit.loginUrl
-                    text: qsTr("Scan with a trusted phone or copy the link. After approval, copy the full localhost or 127.0.0.1 address, even if the page fails to open. Transfer it privately and paste below.")
+                    text: qsTr("Open reddit.com in your other phone’s browser and sign in first. Scan the QR code in that same browser. If approval is missing after login, scan again. After approval, privately transfer the full localhost or 127.0.0.1 URL and paste it below.")
                 }
                 Button {
                     width: parent.width

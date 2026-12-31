@@ -1,6 +1,12 @@
 # Quickddit for Nokia N9 and N950
 
-Alpha 7 adds automatic Wi-Fi sign-in for Reddit on MeeGo Harmattan PR1.3. Public
+Alpha 8 brings the running Quickddit window forward when you tap its
+launcher icon again. Close older versions once when upgrading. QR and
+Wi-Fi sign-in now use Reddit’s standard authorization page. For QR
+sign-in, log in to Reddit in your other phone’s browser first and open
+the link in that same browser. Use the updated Wi-Fi helper with Alpha 8.
+
+On MeeGo Harmattan PR1.3, public
 reading, post search and threaded comments use the native Qt 5 UI. The
 standard package has no WebKit dependency. This version is read-only.
 

@@ -1,4 +1,4 @@
-# Quickddit for Nokia N9 / N950 • Qt 5 alpha 7
+# Quickddit for Nokia N9 / N950 • Qt 5 alpha 8
 
 The Harmattan PR1.3 target uses Qt 5 and adapts Quickddit's original
 header, toolbar, listing and comment delegates. It is a read-only reader.
@@ -11,6 +11,14 @@ Hot, New or Top and the refresh icon to reload. Tap the header to scroll
 to the top. In API mode tap a reply to fold its text. **Menu → Settings** shows the current
 source, Reddit API settings and the alternative readers. Your selection
 persists across launches except for the temporary SSH companion.
+
+## Launcher behavior
+
+Close any older Quickddit window once before upgrading. After launching
+Alpha 8, swipe away from a thread and tap the Quickddit icon again.
+The original window should return with the same page and scroll position.
+If you close the window or the OS terminates the app, the next launch
+starts a new session.
 
 ## Install
 
@@ -111,6 +119,14 @@ the older Desktop login source described below.
 
 ### QR sign-in with a modern browser
 
+Sign in at https://www.reddit.com in your usual browser first. Open the
+QR link in the same browser session. If Reddit sends you through login
+without showing an approval prompt, scan the same QR code again before
+it expires. If Reddit reports a bad redirect, compare the registered URL
+with the value on the N9, including the hostname and final slash. Update
+the Wi-Fi helper with the app because Alpha 8 uses the standard OAuth
+authorization endpoint.
+
 1. Tap **Sign in with another device**. Keep Quickddit open on API settings.
 2. Scan the QR code with a trusted phone, or choose **Copy authorization
    link** and transfer it privately to your computer. Check that the login
@@ -130,7 +146,7 @@ the older Desktop login source described below.
 **Use system browser** opens the same authorization request locally. The
 N9 browser may fail to render Reddit. If successful, Quickddit receives
 the callback automatically over loopback. Public API reading works without
-any account sign-in. The standard Alpha 7 package excludes WebKit.
+any account sign-in. The standard Alpha 8 package excludes WebKit.
 
 Tokens stay in memory by default. After signing in, reopen API settings
 and choose **Save sign-in on this phone** to store the refresh token in
@@ -174,7 +190,7 @@ the N9 over SSH. No Reddit app registration or API key is required.
 Use only a desktop and phone you trust. Other programs running as the
 same phone user can request readable threads while connected.
 
-1. Install the alpha 7 package and verify that you can SSH into the N9
+1. Install the alpha 8 package and verify that you can SSH into the N9
    as the **same normal user** who launches Quickddit. Check the host
    fingerprint. Use your phone address or SSH alias in place of the
    example below. Do not use root.
@@ -259,7 +275,7 @@ From this directory, with paths adjusted for your machine, run
 ### Optional WebMee build (experimental, unverified)
 
 The lightweight package above is the default. An experimental variant
-uses [WebMee](https://github.com/zsavajji/webmee) to display Reddit's compact
+uses [WebMee](https://github.com/zsavajji/webmee) to display Reddit's standard
 OAuth page in a private window. The WebKit 2.44.4 engine lacks recent
 security fixes and a browser sandbox. Do not use it with sensitive
 accounts. The window and engine integration still require testing.
@@ -303,3 +319,11 @@ to exercise the desktop companion and actual Qt socket relay using simulated
 Reddit responses. The test starts the relay locally without SSH. The
 desktop tests passed, but live authenticated access, SSH to a real N9
 and the phone UI have not been verified.
+
+### Launcher test
+
+In a separate desktop Qt 5 build, compile `tests/launcher.cpp` and
+`launcher.cpp` together with Qt Core, Gui and Network. On an isolated X11
+display with a window manager and xdotool, run
+`bash tests/launcher.sh /path/to/test-binary`. This tests repeated launches,
+window activation and recovery after an abrupt exit.

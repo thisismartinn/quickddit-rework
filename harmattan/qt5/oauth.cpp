@@ -236,7 +236,7 @@ void OAuth::begin()
 void OAuth::prepareLogin()
 {
     state = QUuid::createUuid().toString(QUuid::Id128);
-    authorization = QUrl("https://www.reddit.com/api/v1/authorize.compact");
+    authorization = QUrl("https://www.reddit.com/api/v1/authorize");
     QUrlQuery query;
     query.addQueryItem("client_id", id);
     query.addQueryItem("response_type", "code");
