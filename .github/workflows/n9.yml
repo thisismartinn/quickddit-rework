@@ -1,0 +1,38 @@
+name: N9 draft build
+on:
+  workflow_dispatch:
+    inputs:
+      accept_nokia_license:
+        description: I am authorized and accept the Nokia Qt SDK 1.2.1 license for this build
+        required: true
+        default: false
+        type: boolean
+permissions:
+  contents: write
+jobs:
+  package:
+    if: inputs.accept_nokia_license && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Cross-compile Qt and Quickddit in a disposable container
+        run: |
+          mkdir "$RUNNER_TEMP/packages"
+          docker run --rm -e ACCEPT_NOKIA_LICENSE=yes \
+            -v "$PWD:/project:ro" -v "$RUNNER_TEMP/packages:/output" \
+            ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd \
+            bash /project/harmattan/qt5/ci/build.sh
+      - name: Attach the package to a new unpublished draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/packages"
+          sha256sum -c SHA256SUMS
+          gh release create "n9-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" --draft \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Quickddit N9 build $GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" \
+            --notes "Harmattan armel build of $GITHUB_SHA. Requires Qt 5 Harmattan 5.15.19-9 or newer." \
+            quickddit_*_armel.deb SHA256SUMS
