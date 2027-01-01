@@ -1,5 +1,5 @@
 #include "reader.h"
-#include "oauth_test.h"
+#include "session_test.h"
 #include "relay.h"
 #include <QGuiApplication>
 #include <QTemporaryDir>
@@ -11,6 +11,11 @@
 
 int main(int argc, char **argv)
 {
+    if (argc == 3 && QByteArray(argv[1]) == "--session-child") {
+        QGuiApplication child(argc, argv);
+        child.setOrganizationName("QuickdditSessionTest");
+        return sessionTest(argv[2]);
+    }
     if (argc == 2 && QByteArray(argv[1]) == "--relay")
         return runRelay(argc, argv);
     const bool paired = argc == 2 && QByteArray(argv[1]) == "--paired";
@@ -20,6 +25,16 @@ int main(int argc, char **argv)
     qputenv("XDG_CONFIG_HOME", home.path().toUtf8());
     QGuiApplication app(argc, argv);
     app.setOrganizationName("Quickddit");
+    if (app.arguments().contains("--sessions")) {
+        for (QString step : {"save", "restore", "denied", "revoked", "delete-failure", "blocked"}) {
+            if (QProcess::execute(app.applicationFilePath(), {"--session-child", step})) {
+                qWarning() << "Session test failed" << step;
+                return 1;
+            }
+        }
+        qInfo() << "Save verification, relaunch, fallback, retry and sign-out passed";
+        return 0;
+    }
     if (app.arguments().contains("--oauth")) return oauthTest();
     if (argc == 5 && app.arguments().at(1) == "--wifi") return wifiTest(argv[2], argv[3], argv[4]);
     Reader reader;

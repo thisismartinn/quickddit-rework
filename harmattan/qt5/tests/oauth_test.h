@@ -37,6 +37,7 @@ private:
 
 class FakeReddit : public QNetworkAccessManager {
 public:
+    bool revoked = false;
     int grants = 0, requests = 0;
     QString expectedRedirect = "http://localhost:8080/quickddit";
     QNetworkReply *createRequest(Operation op, const QNetworkRequest &req, QIODevice *body) override {
@@ -56,6 +57,10 @@ public:
                 qFatal("Invalid authorization code");
             if (grants == 4 && (grant != "refresh_token" || form.queryItemValue("refresh_token") != "example-refresh"))
                 qFatal("Invalid refresh grant");
+            if (grant == "refresh_token") {
+                if (revoked) return new FakeReply(req, 400, R"({"error":"invalid_grant"})", this);
+                return new FakeReply(req, 200, R"({"access_token":"user","expires_in":3600})", this);
+            }
             return new FakeReply(req, 200, grants == 3
                 ? R"({"scope":"identity read","access_token":"user","refresh_token":"example-refresh","expires_in":3600})"
                 : R"({"access_token":"public","expires_in":3600})", this);

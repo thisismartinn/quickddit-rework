@@ -54,7 +54,10 @@ PageStackWindow {
         settings.reset()
         app.pageStack.push(settings)
     }
-    Component.onCompleted: mode(feed.startupSource(!!reddit.clientId))
+    Component.onCompleted: {
+        var source = feed.startupSource(!!reddit.clientId)
+        mode(source, source === "API" && reddit.saved)
+    }
 
     Connections {
         target: reddit

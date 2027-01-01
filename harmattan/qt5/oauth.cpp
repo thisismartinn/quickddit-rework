@@ -94,7 +94,7 @@ QNetworkRequest OAuth::request(QUrl url)
 
 void OAuth::clearTokens()
 {
-    checking = false;
+    automatic = restoringLogin = checking = savedCurrent = false;
     accountName.clear();
     if (profile) {
         auto old = profile;
@@ -149,52 +149,97 @@ bool OAuth::saved() const
 }
 
 void OAuth::saveLogin() { if (signedIn()) keyring("save"); }
-void OAuth::restoreLogin() { if (saved() && !signedIn()) keyring("load"); }
+void OAuth::restoreLogin()
+{
+    if (saved() && !signedIn() && !busy() && state.isEmpty() && !id.isEmpty()) {
+        firstUse = false;
+        keyring("load");
+    }
+}
+
+void OAuth::startKeyring(QProcess *helper)
+{
+    helper->start("/opt/quickddit/login/bin/quickddit-keyring", QStringList{});
+}
 
 void OAuth::keyring(QByteArray action, bool removeSettings)
 {
     if (busy() || !state.isEmpty() || id.isEmpty()) return;
     auto helper = new QProcess(this);
+    if (action == "save") {
+        QSettings().setValue("reddit/restoreBlocked", true);
+        savedCurrent = false;
+    }
     storing = true;
-    status = tr("Contacting the phone credential store…");
+    status.clear();
+    storageStatus = action == "remove" ? tr("Removing saved sign-in…")
+                  : action == "load" ? tr("Restoring sign-in…") : tr("Saving sign-in…");
     emit changed();
     helper->setProcessEnvironment(phoneEnvironment());
     helper->setStandardErrorFile(QProcess::nullDevice());
-    const auto done = [this, helper, action, removeSettings](bool ok) {
-        const auto result = helper->readAllStandardOutput();
+    const auto done = [this, helper, action, removeSettings](int code) {
+        const auto result = helper->readAllStandardOutput().trimmed();
         helper->deleteLater();
         storing = false;
-        if (ok && action == "save" && result.toUInt()) {
-            QSettings().setValue("reddit/identity", result.toUInt());
-            status = tr("Sign-in saved on this phone.");
-        } else if (ok && action == "remove" && result == "ok") {
-            QSettings().remove("reddit/identity");
+        QSettings settings;
+        if (!code && action == "save" && result.toUInt()) {
+            settings.setValue("reddit/identity", result.toUInt());
+            settings.sync();
+            if (settings.status() == QSettings::NoError)
+                return keyring("verify");
+        }
+        if (code == 2) settings.remove("reddit/identity");
+        if (action == "remove" && ((!code && result == "ok") || code == 2)) {
+            settings.remove("reddit/identity");
+            settings.remove("reddit/restoreBlocked");
             if (removeSettings) forget();
             else signOut();
             return;
-        } else if (ok && action == "load" && !result.isEmpty()) {
-            refresh = QString::fromUtf8(QByteArray::fromBase64(result, QByteArray::AbortOnBase64DecodingErrors));
-            if (!refresh.isEmpty()) {
-                token.clear();
-                exchange({}, true);
-                return;
-            }
-            status = tr("The saved sign-in could not be read.");
+        }
+        const auto secret = QByteArray::fromBase64(result, QByteArray::AbortOnBase64DecodingErrors);
+        if (!code && action == "verify" && !secret.isEmpty() && secret == refresh.toUtf8()) {
+            settings.remove("reddit/restoreBlocked");
+            savedCurrent = true;
+            storageStatus = tr("Sign-in saved and verified.");
+        } else if (!code && action == "load" && !secret.isEmpty()) {
+            refresh = QString::fromUtf8(secret);
+            token.clear();
+            restoringLogin = true;
+            storageStatus.clear();
+            exchange({}, true);
+            return;
         } else {
-            status = action == "remove"
-                ? tr("Could not delete the saved sign-in. Retry or revoke Quickddit on Reddit.")
-                : tr("Phone credential store unavailable. You can still sign in for this session.");
+            if (action == "remove")
+                storageStatus = tr("Could not delete the saved sign-in. Retry or revoke Quickddit on Reddit.");
+            else if (code == 2)
+                storageStatus = tr("The saved sign-in is missing. Sign in again.");
+            else if (code == 3)
+                storageStatus = tr("The phone denied access to the credential store.");
+            else if (code == 4)
+                storageStatus = tr("The phone’s password service is unavailable.");
+            else if (code == 5)
+                storageStatus = tr("The phone returned an empty sign-in. Sign in again.");
+            else if (action == "verify")
+                storageStatus = tr("Could not verify the save. Retry while signed in.");
+            else
+                storageStatus = action == "load" ? tr("Could not read the saved sign-in. Try again.")
+                                                 : tr("Could not save sign-in. This session still works.");
+            if (automatic) {
+                automatic = false;
+                return exchange();
+            }
         }
         emit changed();
     };
     connect(helper, &QProcess::errorOccurred, this, [done](QProcess::ProcessError error) {
-        if (error == QProcess::FailedToStart) done(false);
+        if (error == QProcess::FailedToStart) done(-1);
     });
     connect(helper, qOverload<int, QProcess::ExitStatus>(&QProcess::finished), this,
-            [done](int code, QProcess::ExitStatus how) { done(!code && how == QProcess::NormalExit); });
+            [done](int code, QProcess::ExitStatus how) { done(how == QProcess::NormalExit ? code : -1); });
     QTimer::singleShot(15000, helper, &QProcess::kill);
-    helper->start("/opt/quickddit/login/bin/quickddit-keyring", QStringList{});
-    helper->write(action + ' ' + QByteArray::number(QSettings().value("reddit/identity").toUInt())
+    startKeyring(helper);
+    const QByteArray operation = action == "verify" ? QByteArray("load") : action;
+    helper->write(operation + ' ' + QByteArray::number(QSettings().value("reddit/identity").toUInt())
                   + ' ' + id.toLatin1() + ' ' + (action == "save" ? refresh.toUtf8().toBase64() : QByteArray()));
     helper->closeWriteChannel();
 }
@@ -204,7 +249,11 @@ void OAuth::signOut()
     if (storing) return;
     cancelLogin();
     clearTokens();
-    if (saved()) return keyring("remove");
+    storageStatus.clear();
+    if (saved()) {
+        QSettings().setValue("reddit/restoreBlocked", true);
+        return keyring("remove");
+    }
     status.clear();
     emit changed();
 }
@@ -213,7 +262,9 @@ void OAuth::forget()
 {
     if (storing) return;
     cancelLogin();
+    storageStatus.clear();
     if (saved()) {
+        QSettings().setValue("reddit/restoreBlocked", true);
         clearTokens();
         return keyring("remove", true);
     }
@@ -268,6 +319,8 @@ void OAuth::begin()
 
 void OAuth::prepareLogin()
 {
+    firstUse = false;
+    storageStatus.clear();
     state = QUuid::createUuid().toString(QUuid::Id128);
     authorization = QUrl("https://www.reddit.com/api/v1/authorize");
     QUrlQuery query;
@@ -463,9 +516,17 @@ void OAuth::complete(QString redirect)
 void OAuth::ensure(bool renew)
 {
     if (wifi) return emit ready(tr("Finish Wi-Fi sign-in first."));
+    if (storing && automatic) return;
     if (storing) return emit ready(tr("Wait for the credential store and try again."));
     if (pending) return;
     if (id.isEmpty()) return finish(tr("Set your Reddit client ID first."));
+    if (firstUse) {
+        firstUse = false;
+        if (saved() && state.isEmpty() && !QSettings().value("reddit/restoreBlocked").toBool()) {
+            automatic = true;
+            return restoreLogin();
+        }
+    }
     if (!renew && !token.isEmpty() && QDateTime::currentSecsSinceEpoch() < expiry)
         return emit ready({});
     exchange();
@@ -473,6 +534,19 @@ void OAuth::ensure(bool renew)
 
 void OAuth::finish(QString error)
 {
+    if (restoringLogin) {
+        restoringLogin = false;
+        const bool fallback = automatic && !error.isEmpty();
+        automatic = false;
+        storageStatus = error;
+        if (fallback) return exchange();
+        if (!error.isEmpty()) {
+            status.clear();
+            emit changed();
+            emit ready(error);
+            return;
+        }
+    }
     status = error;
     emit changed();
     emit ready(error);
@@ -516,6 +590,13 @@ void OAuth::exchange(const QString &code, bool restoring)
         if (http == 429) return finish(tr("Reddit rate limit. Try later."));
         if (http == 403) return finish(tr("Reddit denied API access. Check app approval and network access."));
         const auto json = QJsonDocument::fromJson(r->readAll()).object();
+        if (!login && (restoring || !refresh.isEmpty()) && json["error"].toString() == "invalid_grant") {
+            token.clear();
+            refresh.clear();
+            accountName.clear();
+            storageStatus = tr("Reddit no longer accepts this sign-in. Sign in again.");
+            return finish(storageStatus);
+        }
         if (login && json["error"].toString() == "invalid_grant")
             return finish(tr("The approval link expired or was already used. Start a new sign-in."));
         const auto access = json["access_token"].toString().toLatin1();
@@ -526,6 +607,8 @@ void OAuth::exchange(const QString &code, bool restoring)
         token = access;
         expiry = QDateTime::currentSecsSinceEpoch() + qMax(0, json["expires_in"].toInt(3600) - 60);
         if (restoring) refresh = restored;
+        if (login || restoring) savedCurrent = restoring;
+        const bool rotated = savedCurrent && !updated.isEmpty() && updated != refresh;
         if (!updated.isEmpty()) refresh = updated;
         if (login || restoring) {
             accountName.clear();
@@ -533,8 +616,11 @@ void OAuth::exchange(const QString &code, bool restoring)
             if (!json.contains("scope") || json["scope"].toString().split(' ').contains("identity"))
                 lookupUsername();
         }
+        const bool notify = login || (restoring && !automatic);
+        if (restoring) QSettings().remove("reddit/restoreBlocked");
         finish({});
-        if (login || restoring) emit authorized();
+        if (rotated) saveLogin();
+        if (notify) emit authorized();
     });
 }
 

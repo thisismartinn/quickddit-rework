@@ -189,8 +189,16 @@ AbstractPage {
                         textFormat: Text.PlainText
                         color: "#b2b2b4"
                         text: reddit.signedIn ? settings.account :
-                              reddit.saved ? qsTr("Saved sign-in available") :
+                              reddit.saved ? qsTr("Signed out") :
                               reddit.clientId ? qsTr("Browsing without an account") : qsTr("Enter a client ID to browse Reddit.")
+                    }
+                    Label {
+                        width: parent.width
+                        font.pixelSize: 22
+                        textFormat: Text.PlainText
+                        wrapMode: Text.WordWrap
+                        text: reddit.storageMessage
+                        visible: !!text
                     }
                     Item { width: 1; height: 16 }
                     Button {
@@ -212,7 +220,7 @@ AbstractPage {
                         SettingsRow {
                             visible: reddit.saved
                             title: qsTr("Restore saved sign-in")
-                            onClicked: reddit.restoreLogin()
+                            onClicked: { settings.top(); reddit.restoreLogin() }
                         }
                         SettingsRow {
                             objectName: "qrRow"
@@ -265,7 +273,9 @@ AbstractPage {
                 width: parent.width
                 visible: settings.api && !!text
                 textFormat: Text.PlainText
-                text: reddit.checkingLogin ? "" : reddit.message
+                wrapMode: Text.WordWrap
+                text: reddit.checkingLogin ? "" :
+                      (settings.success || settings.editing) && reddit.storageMessage ? reddit.storageMessage : reddit.message
             }
             Column {
                 width: parent.width

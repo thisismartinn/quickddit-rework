@@ -1,11 +1,11 @@
-# Quickddit for Nokia N9 / N950 • Qt 5 alpha 11
+# Quickddit for Nokia N9 / N950 • Qt 5 alpha 12
 
 The Harmattan PR1.3 target uses Qt 5 and adapts Quickddit's original
 header, toolbar, listing and comment delegates. It is a read-only reader.
 Voting, posting, messaging, video playback and loading additional
 comment trees are not implemented. The old Qt 4 project is separate.
 
-The reader initially shows r/technology or the last public community.
+With a saved Reddit API account the reader opens the frontpage. Otherwise it starts with r/technology or the last public community.
 Use **Menu → Subreddits** to open a community, the list icon to select
 Hot, New or Top and the refresh icon to reload. Tap the header to scroll
 to the top. In API mode tap a reply to fold its text. **Menu → Settings** shows the current
@@ -50,7 +50,7 @@ the background, then return and compare the indicators with the system.
 ## Launcher behavior
 
 Close any older Quickddit window once before upgrading. After launching
-Alpha 11, swipe away from a thread and tap the Quickddit icon again.
+Alpha 12, swipe away from a thread and tap the Quickddit icon again.
 The original window should return with the same page and scroll position.
 If you close the window or the OS terminates the app, the next launch
 starts a new session.
@@ -136,7 +136,7 @@ are needed.
    phone for the result. Choose **View frontpage** for your personal feed.
    The N9 exchanges the authorization code directly with Reddit.
 5. Choose **Save sign-in on this phone** if
-   desired. Use **Restore saved sign-in** on later launches.
+   desired. Wait for **Sign-in saved and verified** before closing Quickddit.
 
 The helper listens for one connection on the displayed private interface
 on TCP port 38471. If the displayed address is for a VPN or another
@@ -184,11 +184,22 @@ the Wi-Fi helper with the app because older versions reject the identity permiss
 **Phone browser** opens the same authorization request locally. The
 N9 browser may fail to render Reddit. If successful, Quickddit receives
 the callback automatically over loopback. Public API reading works without
-any account sign-in. The standard Alpha 11 package excludes WebKit.
+any account sign-in. The standard Alpha 12 package excludes WebKit.
 
-Tokens stay in memory by default. After signing in, reopen API settings
-and choose **Save sign-in on this phone** to store the refresh token in
-Harmattan's signond. On a later launch use **Restore saved sign-in**.
+### Staying signed in
+
+Choose **Save sign-in on this phone** after approval or in API settings.
+Quickddit asks Harmattan’s signond to store the refresh token, then reads
+it back in a separate process. Wait for **Sign-in saved and verified**.
+Without saving, closing Quickddit ends the session.
+
+The first Reddit API request after startup tries the saved account.
+Quickddit renews access as needed. There is no fixed local expiry for
+the saved authorization. Reddit can revoke it. If restore fails,
+Quickddit tries public API access and shows the reason under **Reddit
+account** in Settings. Try **Restore saved sign-in** after a temporary
+failure. If the sign-in is missing or Reddit rejected it, sign in again.
+
 If you change accounts, select **Update saved sign-in** to replace the
 previous one. **Remove API settings** requests deletion from
 signond and clears the client ID on success. If deletion fails, retry
@@ -228,7 +239,7 @@ the N9 over SSH. No Reddit app registration or API key is required.
 Use only a desktop and phone you trust. Other programs running as the
 same phone user can request readable threads while connected.
 
-1. Install the alpha 11 package and verify that you can SSH into the N9
+1. Install the alpha 12 package and verify that you can SSH into the N9
    as the **same normal user** who launches Quickddit. Check the host
    fingerprint. Use your phone address or SSH alias in place of the
    example below. Do not use root.
@@ -344,10 +355,12 @@ Qt 5.15 development tools. In tests/ run
     qmake tests.pro && make && QT_QPA_PLATFORM=offscreen ./tests
     qmake smoke.pro && make && QT_QPA_PLATFORM=offscreen ./smoke
     QT_QPA_PLATFORM=offscreen ./smoke --oauth
+    QT_QPA_PLATFORM=offscreen ./smoke --sessions
     python3 -B test_wifi.py ./smoke
     QT_QPA_PLATFORM=offscreen ./smoke --redlib
     QT_QPA_PLATFORM=offscreen ./smoke --live
 
+The sessions test launches fresh processes with a simulated credential store and Reddit responses.
 The OAuth test uses a real local listener on port 8080 and simulated Reddit responses. Run it with the port free.
 The Wi-Fi test requires a private IPv4 interface and OpenSSL. It runs the helper and Qt client locally with simulated browser approval and token replies.
 The Redlib test contacts redlib.hbubli.cc for two feed pages and a thread.

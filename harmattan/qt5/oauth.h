@@ -16,6 +16,7 @@ class OAuth : public QObject {
     Q_PROPERTY(QString loginUrl READ loginUrl NOTIFY changed)
     Q_PROPERTY(bool signedIn READ signedIn NOTIFY changed)
     Q_PROPERTY(QString username READ username NOTIFY changed)
+    Q_PROPERTY(QString storageMessage READ storageMessage NOTIFY changed)
     Q_PROPERTY(bool saved READ saved NOTIFY changed)
     Q_PROPERTY(bool checkingLogin READ checkingLogin NOTIFY changed)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
@@ -25,11 +26,12 @@ public:
     QString redirectUrl() const { return callback; }
     QString message() const { return status; }
     QString loginUrl() const { return authorization.toString(QUrl::FullyEncoded); }
-    bool signedIn() const { return !refresh.isEmpty(); }
+    bool signedIn() const { return !refresh.isEmpty() && !token.isEmpty(); }
     QString username() const { return accountName; }
     bool checkingLogin() const { return checking; }
     bool busy() const { return pending || storing || wifi; }
     Q_INVOKABLE bool configure(QString value, QString redirect = {});
+    QString storageMessage() const { return storageStatus; }
     bool saved() const;
     Q_INVOKABLE void saveLogin();
     Q_INVOKABLE void restoreLogin();
@@ -55,7 +57,12 @@ signals:
     void ready(QString error);
     void authorized();
     void forgotten();
+protected:
+    virtual void startKeyring(QProcess *helper);
 private:
+    QString storageStatus;
+    bool firstUse = true, automatic = false;
+    bool restoringLogin = false, savedCurrent = false;
     void prepareLogin();
     QSslSocket *wifi = nullptr;
     QString pairing;
