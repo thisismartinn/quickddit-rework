@@ -27,9 +27,13 @@ AbstractPage {
     }
     SelectionDialog {
         id: sources
+        objectName: "sources"
+        visible: status !== DialogStatus.Closed
+        enabled: status === DialogStatus.Open
         titleText: qsTr("Source")
         model: settings.names
         onAccepted: {
+            if (!settings.overview || settings.editing) return
             var key = settings.keys[selectedIndex]
             if (key === "Redlib" && settings.currentSource !== key) confirmRedlib.open()
             else if (key) settings.choose(key)
@@ -37,6 +41,9 @@ AbstractPage {
     }
     QueryDialog {
         id: confirmRedlib
+        objectName: "confirmRedlib"
+        visible: status !== DialogStatus.Closed
+        enabled: status === DialogStatus.Open
         titleText: qsTr("Use Redlib?")
         message: qsTr("redlib.hbubli.cc will see your IP address and the pages you read. No Reddit credentials are sent.")
         acceptButtonText: qsTr("Use Redlib")
@@ -45,6 +52,9 @@ AbstractPage {
     }
     QueryDialog {
         id: removeApi
+        objectName: "removeApi"
+        visible: status !== DialogStatus.Closed
+        enabled: status === DialogStatus.Open
         titleText: qsTr("Remove API settings?")
         message: qsTr("This signs you out, removes your saved sign-in and clears the client ID and redirect URL.")
         acceptButtonText: qsTr("Remove")
@@ -57,7 +67,8 @@ AbstractPage {
     property bool active: !!reddit.loginUrl || reddit.wifiActive
     property bool overview: !active && !reddit.checkingLogin && !success && method !== "wifi"
     property bool manual: !!reddit.loginUrl && !reddit.wifiActive
-    title: reddit.checkingLogin || active || success || method === "wifi" ? qsTr("Reddit sign-in") : editing ? qsTr("API settings") : qsTr("Settings")
+    title: manual ? (paste ? qsTr("Paste return link") : qsTr("Scan QR code")) :
+           reddit.checkingLogin || active || success || method === "wifi" ? qsTr("Reddit sign-in") : editing ? qsTr("API settings") : qsTr("Settings")
     busy: reddit.busy
 
     function reset() {
@@ -105,17 +116,32 @@ AbstractPage {
             settings.top()
         }
     }
-    tools: ToolBarLayout {
+    tools: Item {
+        anchors.fill: parent
         ToolIcon {
-            anchors.left: parent.left
+            objectName: "settingsBack"
+            anchors { left: parent.left; verticalCenter: parent.verticalCenter }
             platformIconId: "toolbar-back"
             enabled: !reddit.busy || reddit.wifiActive
             onClicked: {
                 if (settings.success) settings.useApi(true)
+                else if (settings.manual && settings.paste) {
+                    callback.text = ""
+                    settings.paste = false
+                    settings.top()
+                }
                 else if (settings.active || settings.method === "wifi") settings.cancel()
                 else if (settings.editing) { settings.editing = false; settings.top() }
                 else settings.leave()
             }
+        }
+        ToolButton {
+            objectName: "pasteLink"
+            anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
+            visible: settings.manual && !settings.paste
+            width: 160
+            text: qsTr("Paste link")
+            onClicked: { settings.paste = true; settings.top() }
         }
     }
     Flickable {
@@ -133,6 +159,7 @@ AbstractPage {
                 width: parent.width
                 visible: settings.overview && !settings.editing
                 SettingsRow {
+                    objectName: "sourceRow"
                     title: qsTr("Source")
                     value: settings.names[Math.max(0, settings.keys.indexOf(settings.api ? "API" : settings.currentSource))]
                     enabled: !reddit.busy
@@ -141,6 +168,7 @@ AbstractPage {
                         sources.open()
                     }
                 }
+                Item { width: 1; height: settings.api ? 0 : 16 }
                 Label {
                     width: parent.width
                     visible: !settings.api
@@ -187,18 +215,21 @@ AbstractPage {
                             onClicked: reddit.restoreLogin()
                         }
                         SettingsRow {
-                            title: qsTr("Sign in with a QR code")
-                            detail: qsTr("Use another phone")
+                            objectName: "qrRow"
+                            title: qsTr("QR code")
+                            detail: qsTr("Sign in with another phone")
                             onClicked: settings.start("qr")
                         }
                         SettingsRow {
-                            title: qsTr("Sign in over Wi-Fi")
-                            detail: qsTr("Use a computer on the same network")
+                            objectName: "wifiRow"
+                            title: qsTr("Wi-Fi sign-in")
+                            detail: qsTr("Use a computer on this network")
                             onClicked: settings.start("wifi")
                         }
                         SettingsRow {
-                            title: qsTr("Sign in on this phone")
-                            detail: qsTr("Open the N9 browser")
+                            objectName: "browserRow"
+                            title: qsTr("Phone browser")
+                            detail: qsTr("Sign in on this phone")
                             onClicked: settings.start("browser")
                         }
                         SettingsRow {
@@ -207,7 +238,7 @@ AbstractPage {
                             onClicked: settings.start("embedded")
                         }
                     }
-                    Item { width: 1; height: reddit.signedIn ? 20 : 0 }
+                    Item { width: 1; height: reddit.signedIn ? 20 : 12 }
                     SettingsRow {
                         title: reddit.clientId ? qsTr("API settings") : qsTr("Set up Reddit API")
                         detail: qsTr("Client ID and redirect URL")
@@ -223,12 +254,11 @@ AbstractPage {
             }
             Label {
                 width: parent.width
-                visible: !settings.overview
+                visible: !settings.overview && !settings.manual
                 font.bold: true
                 font.pixelSize: 26
                 textFormat: Text.PlainText
                 text: reddit.checkingLogin ? qsTr("Verifying account…") :
-                      settings.manual ? (settings.paste ? qsTr("2 of 2 · Finish sign-in") : qsTr("1 of 2 · Approve on Reddit")) :
                       settings.method === "wifi" ? qsTr("Wi-Fi sign-in") : settings.account
             }
             Label {
@@ -368,22 +398,23 @@ AbstractPage {
                 spacing: 12
                 Label {
                     width: parent.width
-                    text: qsTr("Sign in at reddit.com on your other phone. Scan in the same browser and choose Allow.")
+                    text: qsTr("Scan with your other phone and tap Allow on Reddit.")
+                }
+                Button {
+                    objectName: "copyLink"
+                    width: parent.width
+                    text: qsTr("Copy link")
+                    onClicked: reddit.copyLoginUrl()
                 }
                 Image {
                     anchors.horizontalCenter: parent.horizontalCenter
+                    objectName: "qrImage"
                     cache: false
                     smooth: false
                     source: settings.manual && !settings.paste ? reddit.loginQr() : ""
                     width: Math.min(parent.width, implicitWidth)
                     height: width
                 }
-                Button {
-                    width: parent.width
-                    text: qsTr("Next · Paste return link")
-                    onClicked: { settings.paste = true; settings.top() }
-                }
-                Button { width: parent.width; text: qsTr("Copy authorization link"); onClicked: reddit.copyLoginUrl() }
             }
             Column {
                 width: parent.width
@@ -392,10 +423,11 @@ AbstractPage {
                 Label {
                     width: parent.width
                     textFormat: Text.PlainText
-                    text: qsTr("Copy the entire address after approval, even if the page fails to load. It starts with %1").arg(reddit.redirectUrl)
+                    text: qsTr("Copy the address after Allow, even if the page won’t load. It starts with %1").arg(reddit.redirectUrl)
                 }
                 TextField {
                     id: callback
+                    objectName: "callback"
                     width: parent.width
                     maximumLength: 8192
                     placeholderText: qsTr("Paste the full return link")
@@ -409,10 +441,11 @@ AbstractPage {
                     textFormat: Text.PlainText
                     color: callback.issue ? "#ffae80" : "#79d9a1"
                     visible: !!callback.text.trim()
-                    text: callback.issue || qsTr("Link matches this sign-in. Tap Finish sign-in to verify it with Reddit.")
+                    text: callback.issue || qsTr("Link matches. Tap Finish sign-in.")
                 }
                 Button {
                     id: finishLogin
+                    objectName: "finishLogin"
                     width: parent.width
                     text: qsTr("Finish sign-in")
                     enabled: settings.manual && !reddit.busy && !!callback.text.trim() && !callback.issue
@@ -420,13 +453,14 @@ AbstractPage {
                 }
                 Button {
                     width: parent.width
-                    text: qsTr("Show QR code again")
-                    onClicked: { settings.paste = false; settings.top() }
+                    objectName: "clipboard"
+                    text: qsTr("Paste from clipboard")
+                    onClicked: { callback.text = ""; callback.paste(); settings.top() }
                 }
             }
             Button {
                 width: parent.width
-                visible: settings.active || settings.method === "wifi"
+                visible: settings.paste || settings.method === "wifi"
                 text: qsTr("Cancel sign-in")
                 onClicked: settings.cancel()
             }

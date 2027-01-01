@@ -3,6 +3,7 @@ import com.nokia.meego 2.0
 
 Column {
     id: gallery
+    signal openPhoto(string address)
     property var post
     property int position: 0
     property bool revealed: false
@@ -30,6 +31,11 @@ Column {
         sourceSize.width: 480
         sourceSize.height: 800
         fillMode: Image.PreserveAspectFit
+        MouseArea {
+            anchors.fill: parent
+            enabled: photo.status === Image.Ready && !!gallery.current
+            onClicked: gallery.openPhoto(gallery.current.src)
+        }
         Label {
             anchors.centerIn: parent
             visible: photo.status !== Image.Ready

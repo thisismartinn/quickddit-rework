@@ -4,6 +4,9 @@ import com.nokia.meego 2.0
 PageStackWindow {
     id: app
     initialPage: home
+    showStatusBar: pageStack.currentPage !== viewer
+    showToolBar: pageStack.currentPage !== viewer
+    PhotoPage { id: viewer }
     Constant { id: constant }
     Binding { target: theme; property: "inverted"; value: true }
     property string sourceName: ""
@@ -267,6 +270,11 @@ PageStackWindow {
             route: app.threadPath
             stock: app.apiMode
             isThread: true
+            onOpenPhoto: {
+                if (app.pageStack.busy || app.pageStack.currentPage !== detail) return
+                viewer.address = address
+                app.pageStack.push(viewer)
+            }
         }
         Menu {
             id: threadMenu

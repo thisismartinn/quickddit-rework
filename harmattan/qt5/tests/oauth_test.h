@@ -131,6 +131,18 @@ inline int oauthTest()
     if (QImage::fromData(png).isNull()) return oauthFailure(__LINE__);
     if (QUrlQuery(QUrl(auth.loginUrl())).queryItemValue("redirect_uri", QUrl::FullyDecoded)
         != "http://127.0.0.1:8080") return oauthFailure(__LINE__);
+    const QString attempt = QUrlQuery(approval).queryItemValue("state");
+    const QString query = "?code=example&state=" + attempt;
+    for (const QString &address : QStringList{
+             auth.redirectUrl() + query, auth.redirectUrl() + "/" + query + "#",
+             " 127.0.0.1:8080/" + query + "#_=_ ",
+             auth.redirectUrl() + "/?code=example&amp;state=" + attempt})
+        if (!auth.callbackIssue(address).isEmpty()) return oauthFailure(__LINE__);
+    for (const QString &address : QStringList{
+             "http://localhost:8080/" + query, "http://127.0.0.1:8081/" + query,
+             "https://127.0.0.1:8080/" + query, auth.redirectUrl() + query + "#code=other",
+             auth.redirectUrl() + query + "&code=other", auth.redirectUrl() + query + "&error=denied"})
+        if (auth.callbackIssue(address).isEmpty()) return oauthFailure(__LINE__);
     auth.cancelLogin();
     if (!auth.loginQr().isEmpty()) return oauthFailure(__LINE__);
     if (!auth.configure("sample_id", "http://localhost:8080/quickddit")) return oauthFailure(__LINE__);

@@ -42,7 +42,7 @@ QtObject {
 
     property int fontSizeDefault: fontSizeMedium
 
-    property int headerHeight: app.height >= app.width ? 72 : 56
+    property int headerHeight: app.inPortrait ? 72 : 46
 
     // Quickddit specific
     property int commentRepliesIndentWidth: 16

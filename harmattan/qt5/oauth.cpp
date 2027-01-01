@@ -35,6 +35,21 @@ QUrl wireUrl(QUrl url)
     if (url.path().isEmpty()) url.setPath("/");
     return url;
 }
+// Browsers may hide the scheme, add an empty fragment or copy an
+// HTML-escaped query. Use one parser for validation and redemption.
+QUrl returnAddress(QString text)
+{
+    text = text.trimmed();
+    if (text.startsWith("127.0.0.1:") || text.startsWith("localhost:"))
+        text.prepend("http://");
+    text.replace("&amp;", "&");
+    QUrl url(text, QUrl::StrictMode);
+    if (url.isValid() && url.hasFragment() &&
+        (url.fragment().isEmpty() || url.fragment() == "_" || url.fragment() == "_=_"))
+        url.setFragment(QString());
+    return url;
+}
+
 QProcessEnvironment phoneEnvironment()
 {
     auto env = QProcessEnvironment::systemEnvironment();
@@ -263,7 +278,7 @@ void OAuth::prepareLogin()
     query.addQueryItem("duration", "permanent");
     query.addQueryItem("scope", "read identity");
     authorization.setQuery(query);
-    status = tr("Allow Quickddit to read posts and see your username within ten minutes.");
+    status.clear();
     deadline.start(600000);
 }
 
@@ -323,6 +338,7 @@ void OAuth::confirmWifi()
     if (!wifi || !wifi->isEncrypted() || pairing.isEmpty() || !state.isEmpty()) return;
     pairing.clear();
     prepareLogin();
+    status = tr("Approve access in your computer browser.");
     wifi->write(authorization.toEncoded() + '\n');
     emit changed();
 }
@@ -410,19 +426,22 @@ void OAuth::acceptCallback()
 QString OAuth::callbackIssue(QString redirect) const
 {
     if (state.isEmpty()) return tr("This sign-in has ended. Start again.");
-    const QUrl url(redirect.trimmed(), QUrl::StrictMode);
-    if (!url.isValid() || url.hasFragment() ||
-        wireUrl(url.adjusted(QUrl::RemoveQuery)) != wireUrl(QUrl(callback)))
-        return tr("Paste the full address from the browser after approval. It must start with %1.").arg(callback);
+    const QUrl url = returnAddress(redirect);
+    if (!url.isValid() || url.hasFragment())
+        return tr("Copy the full address from the browser.");
+    if (url.host() == "www.reddit.com")
+        return tr("Choose Allow first, then copy the new address.");
+    if (wireUrl(url.adjusted(QUrl::RemoveQuery)) != wireUrl(QUrl(callback)))
+        return tr("Wrong return address. Check %1.").arg(callback);
     const QUrlQuery query(url);
     if (!query.hasQueryItem("state"))
-        return tr("The link is incomplete. Copy the entire address, including everything after the question mark.");
+        return tr("Missing state. Copy the full address.");
     if (query.allQueryItemValues("state") != QStringList{state})
-        return tr("This link belongs to a different sign-in. Use the latest QR code.");
+        return tr("Use the link from the current QR code.");
     if (query.hasQueryItem("error"))
         return tr("Reddit did not approve access. Cancel and start again.");
     if (query.allQueryItemValues("code").size() != 1 || query.queryItemValue("code").isEmpty())
-        return tr("Missing or invalid approval code. Copy the entire address after choosing Allow.");
+        return tr("Missing or invalid code. Copy the address after Allow.");
     return {};
 }
 
@@ -430,7 +449,7 @@ void OAuth::complete(QString redirect)
 {
     if (checking) return;
     const QString issue = callbackIssue(redirect);
-    const QUrlQuery query(QUrl(redirect.trimmed(), QUrl::StrictMode));
+    const QUrlQuery query(returnAddress(redirect));
     if (!issue.isEmpty()) {
         status = issue;
         emit changed();

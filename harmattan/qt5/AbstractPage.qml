@@ -21,6 +21,7 @@ import com.nokia.meego 2.0
 
 Page {
     id: abstractPage
+    orientationLock: PageOrientation.LockPortrait
 
     default property alias contents: contentItem.data
 

@@ -9,6 +9,7 @@ ListView {
     property bool isThread: false
     property bool showSettings: false
     signal requestSettings()
+    signal openPhoto(string address)
     signal selected(string path)
     clip: true
     model: reader.rows
@@ -35,7 +36,12 @@ ListView {
             width: list.width
             spacing: 8
             LinkDelegate { width: list.width; post: entry; expanded: true }
-            PostImages { x: 12; width: list.width - 24; post: entry }
+            PostImages {
+                x: 12
+                width: list.width - 24
+                post: entry
+                onOpenPhoto: list.openPhoto(address)
+            }
             Text {
                 wrapMode: Text.Wrap
                 color: constant.colorLight

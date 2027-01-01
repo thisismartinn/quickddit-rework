@@ -1,11 +1,14 @@
 # Quickddit for Nokia N9 and N950
 
-[Alpha 10 handoff and N9 test checklist](HANDOFF.md)
+[Alpha 11 handoff and N9 test checklist](HANDOFF.md)
 
-Alpha 10 puts the source selector and account together in **Settings**.
-The feed shows the subreddit and wrapping flair above each title, then
-the author, time, points and comments. Quickddit refreshes the native
-status bar when you return to the app and periodically while in front.
+Alpha 11 fixes taps on Settings rows and keeps the reader in portrait.
+Tap a photo in a discussion to open a full-screen view that can rotate.
+Back returns to portrait. Videos still open externally.
+
+To sign in with another phone, choose **QR code** in Settings. After
+approval, tap **Paste link** at bottom right. Back returns to the same
+QR code. **Paste from clipboard** replaces the entire masked field.
 
 On MeeGo Harmattan PR1.3, public
 reading, post search and threaded comments use the native Qt 5 UI. The
@@ -32,11 +35,11 @@ Existing read-only sessions still work and show **Signed in**. To see
 your username, sign out and authorize again. **Sign out** keeps your app
 settings and removes the saved sign-in from this phone.
 
-Choose **Sign in with a QR code** to use another phone. For automatic
-return over Wi-Fi, use the Alpha 10 helper. Older helpers reject the new permissions.
+Choose **QR code** to use another phone. For automatic
+return over Wi-Fi, use the Alpha 11 helper. Older helpers reject the new permissions.
 To start it, run [wifi_login.py](harmattan/qt5/companion/wifi_login.py)
 with Python 3 and the OpenSSL command line tool on a computer on the same
-private Wi-Fi network. Select **Sign in over Wi-Fi** in Quickddit, enter the
+private Wi-Fi network. Select **Wi-Fi sign-in** in Quickddit, enter the
 address shown and compare the pairing codes. Approve Reddit in the
 computer browser. The callback returns automatically and the helper exits.
 There is no SSH setup. [Full instructions and QR fallback](harmattan/qt5/README.md#automatic-wi-fi-sign-in).
@@ -60,7 +63,7 @@ errors never trigger automatic requests to a third-party frontend.
 
 **Test status** — The lightweight ARM package builds. Desktop tests cover OAuth with
 simulated Reddit responses, JSON parsing and saved pages. An N9 user confirmed public API reading in Alpha 4. The port 8080 loopback test passed, as did the TLS handoff between
-the helper and a desktop build using simulated authorization. The user confirmed Alpha 9 worked on the N9. Alpha 10 still needs a live username, status bar and UI check. Redlib
+the helper and a desktop build using simulated authorization. The user confirmed Alpha 9 worked on the N9. Alpha 11 still needs a live username, status bar and UI check. Redlib
 worked in desktop tests but timed out or cancelled on a phone.
 
 [Installation and setup](harmattan/qt5/README.md) ·
