@@ -147,3 +147,9 @@ All files in this project are licensed under the GNU GPLv3+, unless otherwise st
 
     You should have received a copy of the GNU General Public License
     along with this program.  If not, see [http://www.gnu.org/licenses/].
+
+## N9 draft builds
+
+Run [N9 draft build](https://github.com/thisismartinn/quickddit-rework/actions/workflows/n9.yml) manually on `master` when authorized to accept the Nokia Qt SDK 1.2.1 license for that build. Leave the box unchecked to skip the job. A source push alone does not start a build.
+
+The runner builds the ARM toolchain, Qt Base, Qt Declarative and Quickddit in a fresh container. Allow several hours. After checking the package architecture and Harmattan signature list, it uploads the app and SHA-256 checksum to a new **draft** under [Releases](https://github.com/thisismartinn/quickddit-rework/releases). The Qt runtime packages are separate. This workflow uses no Actions artifact or compiler cache. Release files still occupy storage until removed.
