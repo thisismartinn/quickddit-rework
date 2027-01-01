@@ -26,13 +26,13 @@ int main(int argc, char **argv)
     QGuiApplication app(argc, argv);
     app.setOrganizationName("Quickddit");
     if (app.arguments().contains("--sessions")) {
-        for (QString step : {"save", "restore", "denied", "revoked", "delete-failure", "blocked"}) {
+        for (QString step : {"login-retry", "login-refused", "login-denied", "save", "restore", "denied", "revoked", "delete-failure", "blocked"}) {
             if (QProcess::execute(app.applicationFilePath(), {"--session-child", step})) {
                 qWarning() << "Session test failed" << step;
                 return 1;
             }
         }
-        qInfo() << "Save verification, relaunch, fallback, retry and sign-out passed";
+        qInfo() << "Connection refusal, code rejection, save verification, relaunch, fallback, retry and sign-out passed";
         return 0;
     }
     if (app.arguments().contains("--oauth")) return oauthTest();

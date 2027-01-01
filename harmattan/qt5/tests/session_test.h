@@ -40,9 +40,27 @@ inline int sessionTest(QString step)
     int authorized = 0, finished = 0;
     QObject::connect(&auth, &OAuth::authorized, [&]{ ++authorized; });
     QObject::connect(&auth, &OAuth::ready, [&](QString error){
-        if (!error.isEmpty()) qFatal("Unexpected session error");
+        if (!error.isEmpty() && !step.startsWith("login-")) qFatal("Unexpected session error");
         ++finished;
     });
+    if (step.startsWith("login-")) {
+        fake.grants = 2;
+        fake.denyCode = step == "login-denied";
+        fake.refusals = fake.denyCode ? 0 : step == "login-retry" ? 1 : 3;
+        if (!auth.configure("sample_id", fake.expectedRedirect)) return oauthFailure(__LINE__);
+        auth.begin();
+        if (auth.loginUrl().isEmpty()) return oauthFailure(__LINE__);
+        auth.complete(fake.expectedRedirect + "?code=example&state=" +
+                      QUrlQuery(QUrl(auth.loginUrl())).queryItemValue("state"));
+        if (!wait() || auth.checkingLogin() || auth.calls) return oauthFailure(__LINE__);
+        if (fake.denyCode)
+            return fake.loginAttempts == 1 && !auth.signedIn() ? 0 : oauthFailure(__LINE__);
+        if (fake.loginAttempts != 2) return oauthFailure(__LINE__);
+        if (step == "login-retry")
+            return authorized == 1 && auth.signedIn() ? 0 : oauthFailure(__LINE__);
+        return !auth.signedIn() && !authorized && auth.message().contains("www.reddit.com")
+            && !auth.message().contains("example") ? 0 : oauthFailure(__LINE__);
+    }
     if (step == "save") {
         fake.grants = 2;
         if (!auth.configure("sample_id", fake.expectedRedirect)) return oauthFailure(__LINE__);

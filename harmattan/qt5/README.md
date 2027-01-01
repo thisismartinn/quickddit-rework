@@ -1,4 +1,4 @@
-# Quickddit for Nokia N9 / N950 • Qt 5 alpha 12
+# Quickddit for Nokia N9 / N950 • Qt 5 alpha 13
 
 The Harmattan PR1.3 target uses Qt 5 and adapts Quickddit's original
 header, toolbar, listing and comment delegates. It is a read-only reader.
@@ -50,7 +50,7 @@ the background, then return and compare the indicators with the system.
 ## Launcher behavior
 
 Close any older Quickddit window once before upgrading. After launching
-Alpha 12, swipe away from a thread and tap the Quickddit icon again.
+Alpha 13, swipe away from a thread and tap the Quickddit icon again.
 The original window should return with the same page and scroll position.
 If you close the window or the OS terminates the app, the next launch
 starts a new session.
@@ -184,7 +184,18 @@ the Wi-Fi helper with the app because older versions reject the identity permiss
 **Phone browser** opens the same authorization request locally. The
 N9 browser may fail to render Reddit. If successful, Quickddit receives
 the callback automatically over loopback. Public API reading works without
-any account sign-in. The standard Alpha 12 package excludes WebKit.
+any account sign-in. The standard Alpha 13 package excludes WebKit.
+
+### Connection refused
+
+After **Allow**, a browser error on the other phone is expected for a
+loopback redirect. Copy the complete return address into Quickddit.
+
+After **Finish sign-in**, the N9 itself contacts www.reddit.com over HTTPS.
+If the connection is refused before an HTTP response, Quickddit retries
+once after 1.5 seconds. If both attempts fail, try another network on the
+N9, such as a phone hotspot, and start with a new QR code. Keep the
+registered redirect URL unchanged. No inbound port needs to be opened.
 
 ### Staying signed in
 
@@ -239,7 +250,7 @@ the N9 over SSH. No Reddit app registration or API key is required.
 Use only a desktop and phone you trust. Other programs running as the
 same phone user can request readable threads while connected.
 
-1. Install the alpha 12 package and verify that you can SSH into the N9
+1. Install the alpha 13 package and verify that you can SSH into the N9
    as the **same normal user** who launches Quickddit. Check the host
    fingerprint. Use your phone address or SSH alias in place of the
    example below. Do not use root.

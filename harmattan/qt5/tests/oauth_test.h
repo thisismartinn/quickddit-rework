@@ -10,8 +10,9 @@
 
 class FakeReply : public QNetworkReply {
 public:
-    FakeReply(QNetworkRequest request, int status, QByteArray body, QObject *parent)
+    FakeReply(QNetworkRequest request, int status, QByteArray body, QObject *parent, NetworkError failure = NoError)
         : QNetworkReply(parent), bytes(body) {
+        if (failure != NoError) setError(failure, "Simulated network failure");
         setUrl(request.url());
         setRequest(request);
         setAttribute(QNetworkRequest::HttpStatusCodeAttribute, status);
@@ -38,6 +39,8 @@ private:
 class FakeReddit : public QNetworkAccessManager {
 public:
     bool revoked = false;
+    int refusals = 0, loginAttempts = 0;
+    bool denyCode = false;
     int grants = 0, requests = 0;
     QString expectedRedirect = "http://localhost:8080/quickddit";
     QNetworkReply *createRequest(Operation op, const QNetworkRequest &req, QIODevice *body) override {
@@ -49,6 +52,12 @@ public:
                 qFatal("Unexpected token endpoint or authentication");
             QUrlQuery form(QString::fromUtf8(body->readAll()));
             QString grant = form.queryItemValue("grant_type", QUrl::FullyDecoded);
+            if (grant == "authorization_code") {
+                ++loginAttempts;
+                if (loginAttempts <= refusals)
+                    return new FakeReply(req, 0, {}, this, QNetworkReply::ConnectionRefusedError);
+                if (denyCode) return new FakeReply(req, 400, R"({"error":"invalid_grant"})", this);
+            }
             ++grants;
             if (grants <= 2 && (grant != "https://oauth.reddit.com/grants/installed_client"
                 || form.queryItemValue("device_id").size() != 32)) qFatal("Invalid app grant");

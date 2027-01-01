@@ -1,8 +1,8 @@
 # Quickddit for Nokia N9 and N950
 
-[Alpha 12 handoff and N9 test checklist](HANDOFF.md)
+[Alpha 13 handoff and N9 test checklist](HANDOFF.md)
 
-Alpha 12 verifies saved Reddit sign-ins and restores them on the first Reddit API request.
+Alpha 13 retries a refused connection once after **Finish sign-in**. It verifies saved Reddit sign-ins and restores them on the first Reddit API request.
 The reader stays in portrait.
 Tap a photo in a discussion to open a full-screen view that can rotate.
 Back returns to portrait. Videos still open externally.
@@ -37,7 +37,7 @@ your username, sign out and authorize again. **Sign out** keeps your app
 settings and removes the saved sign-in from this phone.
 
 Choose **QR code** to use another phone. For automatic
-return over Wi-Fi, use the Alpha 12 helper. Older helpers reject the new permissions.
+return over Wi-Fi, use the Alpha 13 helper. Older helpers reject the new permissions.
 To start it, run [wifi_login.py](harmattan/qt5/companion/wifi_login.py)
 with Python 3 and the OpenSSL command line tool on a computer on the same
 private Wi-Fi network. Select **Wi-Fi sign-in** in Quickddit, enter the
@@ -65,7 +65,7 @@ errors never trigger automatic requests to a third-party frontend.
 
 **Test status** — The lightweight ARM package builds. Desktop tests cover OAuth with
 simulated Reddit responses, JSON parsing and saved pages. An N9 user confirmed public API reading in Alpha 4. The port 8080 loopback test passed, as did the TLS handoff between
-the helper and a desktop build using simulated authorization. The user confirmed Alpha 9 worked on the N9. Alpha 12 still needs a live username, status bar and UI check. Redlib
+the helper and a desktop build using simulated authorization. The user confirmed Alpha 9 worked on the N9. Alpha 13 still needs a live username, status bar and UI check. Redlib
 worked in desktop tests but timed out or cancelled on a phone.
 
 [Installation and setup](harmattan/qt5/README.md) ·

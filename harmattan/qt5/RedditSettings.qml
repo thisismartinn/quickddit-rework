@@ -197,7 +197,7 @@ AbstractPage {
                         font.pixelSize: 22
                         textFormat: Text.PlainText
                         wrapMode: Text.WordWrap
-                        text: reddit.storageMessage
+                        text: reddit.storageMessage || reddit.message
                         visible: !!text
                     }
                     Item { width: 1; height: 16 }
@@ -266,7 +266,7 @@ AbstractPage {
                 font.bold: true
                 font.pixelSize: 26
                 textFormat: Text.PlainText
-                text: reddit.checkingLogin ? qsTr("Verifying account…") :
+                text: reddit.checkingLogin ? reddit.message :
                       settings.method === "wifi" ? qsTr("Wi-Fi sign-in") : settings.account
             }
             Label {
@@ -274,7 +274,7 @@ AbstractPage {
                 visible: settings.api && !!text
                 textFormat: Text.PlainText
                 wrapMode: Text.WordWrap
-                text: reddit.checkingLogin ? "" :
+                text: reddit.checkingLogin || (settings.overview && !settings.editing) ? "" :
                       (settings.success || settings.editing) && reddit.storageMessage ? reddit.storageMessage : reddit.message
             }
             Column {

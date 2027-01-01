@@ -552,7 +552,7 @@ void OAuth::finish(QString error)
     emit ready(error);
 }
 
-void OAuth::exchange(const QString &code, bool restoring)
+void OAuth::exchange(const QString &code, bool restoring, bool retry)
 {
     auto req = request(QUrl("https://www.reddit.com/api/v1/access_token"));
     req.setRawHeader("Authorization", "Basic " + (id.toUtf8() + ":").toBase64());
@@ -574,17 +574,35 @@ void OAuth::exchange(const QString &code, bool restoring)
     }
     auto r = pending = manager->post(req, data);
     checking = !code.isEmpty() || restoring;
-    status = checking ? tr("Checking your sign-in with Reddit…") : tr("Connecting to Reddit");
+    status = retry ? tr("Retrying Reddit sign-in…") : checking ? tr("Checking your sign-in with Reddit…") : tr("Connecting to Reddit");
     emit changed();
     QTimer::singleShot(60000, r, [r] { if (r->isRunning()) r->abort(); });
-    connect(r, &QNetworkReply::finished, this, [this, r, restoring, login = !code.isEmpty()] {
+    connect(r, &QNetworkReply::finished, this, [this, r, restoring, code, retry] {
+        if (pending != r) return r->deleteLater();
+        const bool login = !code.isEmpty();
+        const int http = r->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const bool refused = !http && r->error() == QNetworkReply::ConnectionRefusedError;
+        // Only retry a connection refused before HTTP. A timeout or lost
+        // response might mean Reddit already consumed the one-use code.
+        if (login && refused && !retry) {
+            status = tr("Connection refused. Retrying…");
+            QTimer::singleShot(1500, this, [this, r, code] {
+                r->deleteLater();
+                if (pending != r) return;
+                manager->clearConnectionCache();
+                exchange(code, false, true);
+            });
+            emit changed();
+            return;
+        }
         r->deleteLater();
-        if (pending != r) return;
         pending = nullptr;
         checking = false;
         const QString restored = restoring ? refresh : QString();
         if (restoring) refresh.clear();
-        int http = r->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        if (refused) return finish(login
+            ? tr("Couldn’t connect to www.reddit.com after two tries. Switch networks on the N9 and start sign-in again.")
+            : tr("Connection to www.reddit.com refused. Check the N9 network and try again."));
         if (!http) return finish(r->error() == QNetworkReply::OperationCanceledError
                                ? tr("Reddit authorization timed out.") : r->errorString());
         if (http == 429) return finish(tr("Reddit rate limit. Try later."));

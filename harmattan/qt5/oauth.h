@@ -72,7 +72,7 @@ private:
     void lookupUsername();
     QString accountName;
     QNetworkReply *profile = nullptr;
-    void exchange(const QString &code = {}, bool restoring = false);
+    void exchange(const QString &code = {}, bool restoring = false, bool retry = false);
     void finish(QString error);
     void clearTokens();
     void acceptCallback();
