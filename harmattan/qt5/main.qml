@@ -19,12 +19,12 @@ PageStackWindow {
         feed.load(listing)
         posts.positionViewAtBeginning()
     }
-    function mode(name) {
+    function mode(name, frontPage) {
         feed.clear()
         searchReader.clear()
         discussion.clear()
         threadPath = ""
-        community = feed.lastCommunity()
+        community = frontPage ? "" : feed.lastCommunity()
         sourceName = name
         feed.api = discussion.api = apiMode
         feed.redlib = discussion.redlib = name === "Redlib"
@@ -45,9 +45,7 @@ PageStackWindow {
         mode(name)
     }
     function setup() {
-        redirect.text = reddit.redirectUrl
-        settingsScroll.contentY = 0
-        client.text = reddit.clientId
+        settings.reset()
         app.pageStack.push(settings)
     }
     Component.onCompleted: mode(feed.startupSource(!!reddit.clientId))
@@ -55,14 +53,7 @@ PageStackWindow {
     Connections {
         target: reddit
         function onForgotten() {
-            client.text = callback.text = ""
             app.selectSource("Public")
-        }
-        function onAuthorized() {
-            wifiSetup.visible = false
-            callback.text = ""
-            if (app.pageStack.currentPage === settings) app.pageStack.pop(home)
-            app.mode("API")
         }
     }
 
@@ -281,216 +272,13 @@ PageStackWindow {
         }
     }
 
-    AbstractPage {
+    RedditSettings {
         id: settings
-        title: qsTr("Reddit API settings")
-        busy: reddit.busy
-        tools: ToolBarLayout {
-            ToolIcon {
-                anchors.left: parent.left
-                platformIconId: "toolbar-back"
-                onClicked: {
-                    reddit.cancelLogin()
-                    callback.text = ""
-                    app.pageStack.pop()
-                }
-            }
-        }
-        Flickable {
-            id: settingsScroll
-            anchors.fill: parent
-            contentHeight: form.height + 32
-            clip: true
-            Column {
-                id: form
-                x: 16
-                y: 16
-                width: parent.width - 32
-                spacing: 14
-                Label {
-                    width: parent.width
-                    text: qsTr("Enter the client ID shown below your installed app name on Reddit. No secret or password is needed.")
-                }
-                TextField {
-                    id: client
-                    width: parent.width
-                    placeholderText: qsTr("Installed app client ID")
-                    inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
-                    maximumLength: 128
-                    readOnly: reddit.busy || !!reddit.loginUrl
-                }
-                Label { width: parent.width; text: qsTr("Redirect URL for sign-in") }
-                TextField {
-                    id: redirect
-                    width: parent.width
-                    placeholderText: "http://127.0.0.1:8080/"
-                    inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
-                    maximumLength: 256
-                    readOnly: reddit.busy || !!reddit.loginUrl
-                }
-                Label {
-                    width: parent.width
-                    font.pixelSize: 22
-                    text: qsTr("Match the URL registered on Reddit exactly, including the port, path and final slash.")
-                }
-                Button {
-                    text: qsTr("Save and use Reddit API")
-                    width: parent.width
-                    enabled: !reddit.busy && !reddit.loginUrl
-                    onClicked: {
-                        if (!reddit.configure(client.text, redirect.text)) return
-                        app.selectSource("API")
-                    }
-                }
-                Label {
-                    width: parent.width
-                    textFormat: Text.PlainText
-                    visible: text.length > 0
-                    text: reddit.message || (reddit.signedIn ? qsTr("Signed in.") : "")
-                }
-                Button {
-                    width: parent.width
-                    visible: !reddit.loginUrl || reddit.wifiActive
-                    enabled: reddit.wifiActive || !reddit.busy
-                    text: reddit.wifiActive ? qsTr("Cancel Wi-Fi sign-in") : qsTr("Wi-Fi sign-in")
-                    onClicked: {
-                        if (reddit.wifiActive) reddit.cancelLogin()
-                        wifiSetup.visible = !wifiSetup.visible
-                    }
-                }
-                Column {
-                    id: wifiSetup
-                    width: parent.width
-                    visible: false
-                    spacing: 12
-                    Label {
-                        width: parent.width
-                        visible: !reddit.wifiActive
-                        text: qsTr("Run wifi_login.py on your computer on the same Wi-Fi. Enter the address it shows.")
-                    }
-                    TextField {
-                        id: computer
-                        width: parent.width
-                        visible: !reddit.wifiActive
-                        placeholderText: qsTr("Computer IP, e.g. 192.168.1.20")
-                        inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
-                        maximumLength: 15
-                        onAccepted: pair.clicked()
-                    }
-                    Button {
-                        id: pair
-                        width: parent.width
-                        visible: !reddit.wifiActive
-                        text: qsTr("Connect to computer")
-                        enabled: !reddit.busy && !reddit.loginUrl
-                        onClicked: {
-                            if (reddit.configure(client.text, redirect.text)) reddit.beginWifi(computer.text)
-                        }
-                    }
-                    Label {
-                        width: parent.width
-                        visible: !!reddit.pairingCode
-                        horizontalAlignment: Text.AlignHCenter
-                        font.bold: true
-                        font.pixelSize: 24
-                        text: reddit.pairingCode
-                    }
-                    Button {
-                        width: parent.width
-                        visible: !!reddit.pairingCode
-                        text: qsTr("Codes match")
-                        onClicked: reddit.confirmWifi()
-                    }
-                }
-                Label {
-                    width: parent.width
-                    visible: !reddit.wifiActive
-                    text: qsTr("Use a modern browser on another device or open the phone browser. Keep this screen open until you finish.")
-                    textFormat: Text.PlainText
-                }
-                Button {
-                    visible: !reddit.wifiActive
-                    text: reddit.loginUrl ? qsTr("Cancel sign-in") : qsTr("Sign in with another device")
-                    width: parent.width
-                    enabled: !reddit.busy
-                    onClicked: {
-                        if (reddit.loginUrl) { reddit.cancelLogin(); callback.text = ""; return }
-                        if (reddit.configure(client.text, redirect.text)) reddit.begin()
-                    }
-                }
-                Image {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    visible: !reddit.wifiActive && !!reddit.loginUrl && status === Image.Ready
-                    cache: false
-                    smooth: false
-                    source: !reddit.wifiActive && reddit.loginUrl ? reddit.loginQr() : ""
-                }
-                Label {
-                    width: parent.width
-                    visible: !reddit.wifiActive && !!reddit.loginUrl
-                    text: qsTr("Open reddit.com in your other phone’s browser and sign in first. Scan the QR code in that same browser. If approval is missing after login, scan again. After approval, privately transfer the full localhost or 127.0.0.1 URL and paste it below.")
-                }
-                Button {
-                    width: parent.width
-                    visible: !reddit.wifiActive && !!reddit.loginUrl
-                    text: qsTr("Copy authorization link")
-                    onClicked: reddit.copyLoginUrl()
-                }
-                Button {
-                    visible: reddit.embedded
-                    width: parent.width
-                    enabled: !reddit.busy
-                    text: qsTr("Open experimental login window")
-                    onClicked: {
-                        if (!reddit.loginUrl && reddit.configure(client.text, redirect.text)) reddit.begin()
-                        if (reddit.loginUrl) reddit.openLogin()
-                    }
-                }
-                Button {
-                    text: qsTr("Use system browser")
-                    width: parent.width
-                    enabled: !reddit.busy
-                    onClicked: {
-                        if (!reddit.loginUrl && reddit.configure(client.text, redirect.text)) reddit.begin()
-                        if (reddit.loginUrl) Qt.openUrlExternally(reddit.loginUrl)
-                    }
-                }
-                TextField {
-                    id: callback
-                    width: parent.width
-                    visible: !reddit.wifiActive && !!reddit.loginUrl
-                    placeholderText: qsTr("Paste full callback URL")
-                    echoMode: TextInput.Password
-                    inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
-                    onAccepted: finishLogin.clicked()
-                }
-                Button {
-                    id: finishLogin
-                    width: parent.width
-                    text: qsTr("Finish sign-in")
-                    visible: !reddit.wifiActive && !!reddit.loginUrl
-                    onClicked: { reddit.complete(callback.text); callback.text = "" }
-                }
-                Button {
-                    width: parent.width
-                    visible: reddit.signedIn || reddit.saved
-                    enabled: !reddit.busy && !reddit.loginUrl
-                    text: !reddit.signedIn ? qsTr("Restore saved sign-in") :
-                          reddit.saved ? qsTr("Update saved sign-in") : qsTr("Save sign-in on this phone")
-                    onClicked: reddit.signedIn ? reddit.saveLogin() : reddit.restoreLogin()
-                }
-                Button {
-                    width: parent.width
-                    enabled: !reddit.busy
-                    text: qsTr("Forget client ID and sign out")
-                    visible: !!reddit.clientId
-                    onClicked: {
-                        feed.clear()
-                        discussion.clear()
-                        reddit.forget()
-                    }
-                }
-            }
+        onLeave: app.pageStack.pop()
+        onUseApi: {
+            Qt.inputMethod.hide()
+            app.pageStack.pop(home)
+            app.mode("API", frontPage)
         }
     }
 

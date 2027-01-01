@@ -34,12 +34,18 @@ ListView {
         Column {
             width: list.width
             spacing: 8
-            LinkDelegate { width: list.width; post: entry }
-            Label {
+            LinkDelegate { width: list.width; post: entry; expanded: true }
+            PostImages { x: 12; width: list.width - 24; post: entry }
+            Text {
+                wrapMode: Text.Wrap
+                color: constant.colorLight
+                font.pixelSize: constant.fontSizeDefault
                 x: 12
                 width: list.width - 24
-                textFormat: Text.PlainText
-                text: entry.body
+                textFormat: entry.formatted ? Text.StyledText : Text.PlainText
+                text: entry.formatted || entry.body
+                linkColor: "#79caff"
+                onLinkActivated: if (link.indexOf("https://") === 0) Qt.openUrlExternally(link)
                 visible: text.length > 0
             }
             Button {
@@ -77,6 +83,20 @@ ListView {
                     text: modelData.author || qsTr("Unknown author")
                     font.pixelSize: 22
                     opacity: 0.7
+                }
+                Label {
+                    width: parent.width
+                    visible: !!text
+                    color: "#ff995e"
+                    font.pixelSize: 21
+                    text: {
+                        var parts = []
+                        if (modelData.score !== undefined)
+                            parts.push(modelData.score + (modelData.score === 1 ? " point" : " points"))
+                        if (modelData.commentsCount !== undefined)
+                            parts.push(modelData.commentsCount + (modelData.commentsCount === 1 ? " comment" : " comments"))
+                        return parts.join("  ·  ")
+                    }
                 }
                 Label {
                     width: parent.width

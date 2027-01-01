@@ -161,8 +161,10 @@ Item {
                 color: mainItem.enabled ? constant.colorLight : constant.colorDisabled
                 wrapMode: Text.Wrap
                 visible: !commentDelegate.folded
-                textFormat: Text.PlainText
-                text: comment.body
+                textFormat: comment.formatted ? Text.StyledText : Text.PlainText
+                text: comment.formatted || comment.body
+                linkColor: "#79caff"
+                onLinkActivated: if (link.indexOf("https://") === 0) Qt.openUrlExternally(link)
 
             }
         }

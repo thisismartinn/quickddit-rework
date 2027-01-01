@@ -16,6 +16,7 @@ class OAuth : public QObject {
     Q_PROPERTY(QString loginUrl READ loginUrl NOTIFY changed)
     Q_PROPERTY(bool signedIn READ signedIn NOTIFY changed)
     Q_PROPERTY(bool saved READ saved NOTIFY changed)
+    Q_PROPERTY(bool checkingLogin READ checkingLogin NOTIFY changed)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
 public:
     explicit OAuth(QObject *parent = nullptr, QNetworkAccessManager *transport = nullptr);
@@ -24,6 +25,7 @@ public:
     QString message() const { return status; }
     QString loginUrl() const { return authorization.toString(QUrl::FullyEncoded); }
     bool signedIn() const { return !refresh.isEmpty(); }
+    bool checkingLogin() const { return checking; }
     bool busy() const { return pending || storing || wifi; }
     Q_INVOKABLE bool configure(QString value, QString redirect = {});
     bool saved() const;
@@ -38,6 +40,7 @@ public:
     Q_INVOKABLE QString loginQr() const;
     Q_INVOKABLE void copyLoginUrl() const;
     Q_INVOKABLE void openLogin();
+    Q_INVOKABLE QString callbackIssue(QString redirect) const;
     Q_INVOKABLE void complete(QString redirect);
     Q_INVOKABLE void cancelLogin();
     Q_INVOKABLE void forget();
@@ -53,6 +56,7 @@ private:
     void prepareLogin();
     QSslSocket *wifi = nullptr;
     QString pairing;
+    bool checking = false;
     bool storing = false;
     void keyring(QByteArray action);
     void exchange(const QString &code = {}, bool restoring = false);

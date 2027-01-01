@@ -19,12 +19,13 @@ int main(int argc, char **argv)
     auto thread = parsePage(old, true);
     CHECK(thread.rows.size() == 2 && thread.rows.last().toMap()["body"] == "Works");
     const auto modern = R"(
-      <shreddit-post id="t3_xyz" post-title="News" author="a" permalink="/r/test/comments/xyz/story/" content-href="file:///tmp/invalid">
+      <shreddit-post id="t3_xyz" post-title="News" score="42" comment-count="0" author="a" permalink="/r/test/comments/xyz/story/" content-href="file:///tmp/invalid">
       <div slot="text-body"><p>First post</p></div></shreddit-post>
       <shreddit-comment thingid="t1_123" author="b"><div slot="comment"><p>Hi!</p></div></shreddit-comment>)";
     thread = parsePage(modern, true);
     CHECK(thread.rows.size() == 2);
     CHECK(thread.rows.first().toMap()["path"] == "/r/test/comments/xyz/");
+    CHECK(thread.rows.first().toMap()["score"] == 42 && thread.rows.first().toMap()["commentsCount"] == 0);
     CHECK(thread.rows.first().toMap()["url"].toString().isEmpty());
     CHECK(thread.rows.last().toMap()["body"] == "Hi!");
     auto atom = parsePage(R"(<feed xmlns="http://www.w3.org/2005/Atom"><entry>
@@ -47,6 +48,24 @@ int main(int argc, char **argv)
     auto conversation = parseReddit("[" + api + "," + tree + "]", true);
     CHECK(conversation.valid && conversation.rows.size() == 3 && conversation.rows.last().toMap()["depth"] == 1);
     CHECK(!parseReddit("{}", false).valid && !parseReddit("[]", true).valid);
+    CHECK(front.rows.first().toMap()["commentsCount"] == 2);
+    const QByteArray media = R"json({"kind":"Listing","data":{"children":[{"kind":"t3","data":{
+        "title":"Pictures","permalink":"/r/test/comments/abc/","selftext":"**Hi** [safe](/r/test/) [bad](file:///tmp/a)",
+        "hide_score":true,"spoiler":true,"thumbnail":"https://i.redd.it/thumb.jpg",
+        "gallery_data":{"items":[{"media_id":"b","caption":"first"},{"media_id":"a"}]},
+        "media_metadata":{"a":{"e":"Image","s":{"x":800,"u":"https://i.redd.it/a.jpg"}},
+        "b":{"e":"Image","p":[{"x":120,"u":"https://i.redd.it/s.jpg"},{"x":640,"u":"https://preview.redd.it/b.jpg?a=1&amp;b=2"},
+        {"x":480,"u":"https://other.example/b.jpg"}],"s":{"x":1200,"u":"https://i.redd.it/b.jpg"}}}
+    }}]}})json";
+    const auto gallery = parseReddit("[" + media + "," + tree + "]", true).rows.first().toMap();
+    const auto photos = gallery["photos"].toList();
+    CHECK(gallery["concealed"].toBool() && gallery["thumbnailUrl"].toString().isEmpty());
+    CHECK(gallery["isScoreHidden"].toBool() && photos.size() == 2);
+    CHECK(photos.first().toMap()["src"] == "https://preview.redd.it/b.jpg?a=1&b=2");
+    CHECK(photos.first().toMap()["caption"] == "first");
+    const auto styled = gallery["formatted"].toString();
+    CHECK(styled.contains("<b>Hi</b>") && styled.contains("https://www.reddit.com/r/test/"));
+    CHECK(!styled.contains("file:") && conversation.rows.last().toMap()["formatted"] == "Reply");
     auto listing = parseRedlib(R"(
       <div class="post stickied" id="abc">
       <a class="post_author " href="/u/amy">u/amy</a>

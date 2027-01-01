@@ -21,6 +21,7 @@ import QtQuick 2.0
 ListItem {
     id: delegate
 
+    property bool expanded: false
     property var post: modelData
     property bool showSubreddit: true
 
@@ -85,7 +86,7 @@ ListItem {
             anchors { left: parent.left; right: parent.right }
             wrapMode: Text.Wrap
             elide: Text.ElideRight
-            maximumLineCount: 3
+            maximumLineCount: expanded ? 2147483647 : 3
             font.pixelSize: constant.fontSizeDefault
             color: constant.colorLight
             font.bold: true
@@ -106,33 +107,21 @@ ListItem {
                   (showSubreddit ? " to " + post.subreddit : "")
         }
 
-        Row {
-            anchors { left: parent.left; right: parent.right }
+        Flow {
+            width: parent.width
             spacing: constant.paddingMedium
-
             Text {
-                font.pixelSize: constant.fontSizeDefault
-                color: {
-                    if (post.likes > 0)
-                        return constant.colorLikes;
-                    else if (post.likes < 0)
-                        return constant.colorDislikes;
-                    else
-                        return constant.colorLight;
-                }
-                text: post.score + " points"
+                font.pixelSize: 21
+                font.bold: true
+                color: post.likes < 0 ? constant.colorDislikes : "#ff995e"
+                text: post.isScoreHidden ? qsTr("Score hidden") :
+                      post.score + (post.score === 1 ? qsTr(" point") : qsTr(" points"))
             }
-
             Text {
-                font.pixelSize: constant.fontSizeDefault
+                font.pixelSize: 21
                 color: constant.colorLight
-                text: "·"
-            }
-
-            Text {
-                font.pixelSize: constant.fontSizeDefault
-                color: constant.colorLight
-                text: post.commentsCount + " comments"
+                visible: post.commentsCount >= 0
+                text: post.commentsCount + (post.commentsCount === 1 ? qsTr(" comment") : qsTr(" comments"))
             }
         }
     }
@@ -140,16 +129,16 @@ ListItem {
     Image {
         id: thumbnail
         anchors { right: parent.right; verticalCenter: parent.verticalCenter; rightMargin: constant.paddingMedium }
-        width: post.thumbnailUrl ? 96 : 0
+        width: !expanded && post.thumbnailUrl ? 96 : 0
         height: width
         fillMode: Image.PreserveAspectFit
         sourceSize.width: 96
-        source: post.thumbnailUrl
+        source: width ? post.thumbnailUrl : ""
         asynchronous: true
 
         MouseArea {
             anchors.fill: parent
-            enabled: !post.isSelfPost && !!post.url
+            enabled: !(post.photos && post.photos.length) && !post.isSelfPost && !!post.url
             onClicked: Qt.openUrlExternally(post.url)
         }
     }

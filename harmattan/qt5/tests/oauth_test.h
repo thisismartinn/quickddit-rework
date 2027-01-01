@@ -132,6 +132,12 @@ inline int oauthTest()
     auth.begin();
     auto state = QUrlQuery(QUrl(auth.loginUrl())).queryItemValue("state");
     if (state.isEmpty()) return oauthFailure(__LINE__);
+    const auto callback = "http://localhost:8080/quickddit?state=" + state;
+    if (!auth.callbackIssue(callback + "&code=example").isEmpty()
+        || auth.callbackIssue(callback).isEmpty()
+        || auth.callbackIssue(callback + "&code=a&code=b").isEmpty()
+        || auth.callbackIssue(callback + "&code=a&state=bad").isEmpty())
+        return oauthFailure(__LINE__);
     auth.complete("http://localhost:8080/quickddit?state=wrong&code=example");
     auth.complete("http://localhost:8080/other?state=" + state + "&code=example");
     auth.complete("http://localhost:8765/quickddit?state=" + state + "&code=example");

@@ -79,6 +79,7 @@ QNetworkRequest OAuth::request(QUrl url)
 
 void OAuth::clearTokens()
 {
+    checking = false;
     if (pending) {
         auto old = pending;
         pending = nullptr;
@@ -389,22 +390,37 @@ void OAuth::acceptCallback()
     }
 }
 
+QString OAuth::callbackIssue(QString redirect) const
+{
+    if (state.isEmpty()) return tr("This sign-in has ended. Start again.");
+    const QUrl url(redirect.trimmed(), QUrl::StrictMode);
+    if (!url.isValid() || url.hasFragment() ||
+        wireUrl(url.adjusted(QUrl::RemoveQuery)) != wireUrl(QUrl(callback)))
+        return tr("Paste the full address from the browser after approval. It must start with %1.").arg(callback);
+    const QUrlQuery query(url);
+    if (!query.hasQueryItem("state"))
+        return tr("The link is incomplete. Copy the entire address, including everything after the question mark.");
+    if (query.allQueryItemValues("state") != QStringList{state})
+        return tr("This link belongs to a different sign-in. Use the latest QR code.");
+    if (query.hasQueryItem("error"))
+        return tr("Reddit did not approve access. Cancel and start again.");
+    if (query.allQueryItemValues("code").size() != 1 || query.queryItemValue("code").isEmpty())
+        return tr("Missing or invalid approval code. Copy the entire address after choosing Allow.");
+    return {};
+}
+
 void OAuth::complete(QString redirect)
 {
-    const QUrl url(redirect.trimmed(), QUrl::StrictMode);
-    const QUrlQuery query(url);
-    if (!url.isValid() || url.hasFragment() || wireUrl(url.adjusted(QUrl::RemoveQuery)) != wireUrl(QUrl(callback))
-        || state.isEmpty() || query.allQueryItemValues("state") != QStringList{state}) {
-        status = tr("The callback does not match this sign-in. Check the full URL.");
+    if (checking) return;
+    const QString issue = callbackIssue(redirect);
+    const QUrlQuery query(QUrl(redirect.trimmed(), QUrl::StrictMode));
+    if (!issue.isEmpty()) {
+        status = issue;
         emit changed();
         return;
     }
-    cancelLogin();
     const auto code = query.queryItemValue("code", QUrl::FullyDecoded);
-    if (query.hasQueryItem("error") || code.isEmpty() || query.allQueryItemValues("code").size() != 1) {
-        finish(tr("Reddit sign-in was declined or incomplete."));
-        return;
-    }
+    cancelLogin();
     exchange(code);
 }
 
@@ -447,13 +463,15 @@ void OAuth::exchange(const QString &code, bool restoring)
         data = "grant_type=" + QUrl::toPercentEncoding(grant) + "&device_id=" + QUrl::toPercentEncoding(device);
     }
     auto r = pending = manager->post(req, data);
-    status = tr("Connecting to Reddit");
+    checking = !code.isEmpty() || restoring;
+    status = checking ? tr("Checking your sign-in with Reddit…") : tr("Connecting to Reddit");
     emit changed();
     QTimer::singleShot(60000, r, [r] { if (r->isRunning()) r->abort(); });
     connect(r, &QNetworkReply::finished, this, [this, r, restoring, login = !code.isEmpty()] {
         r->deleteLater();
         if (pending != r) return;
         pending = nullptr;
+        checking = false;
         const QString restored = restoring ? refresh : QString();
         if (restoring) refresh.clear();
         int http = r->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
@@ -462,6 +480,8 @@ void OAuth::exchange(const QString &code, bool restoring)
         if (http == 429) return finish(tr("Reddit rate limit. Try later."));
         if (http == 403) return finish(tr("Reddit denied API access. Check app approval and network access."));
         const auto json = QJsonDocument::fromJson(r->readAll()).object();
+        if (login && json["error"].toString() == "invalid_grant")
+            return finish(tr("The approval link expired or was already used. Start a new sign-in."));
         const auto access = json["access_token"].toString().toLatin1();
         const auto updated = json["refresh_token"].toString();
         if (http != 200 || r->error() || access.isEmpty() || json.contains("error")

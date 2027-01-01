@@ -6,6 +6,9 @@
 #include "linkobject.h"
 #include <QRegularExpression>
 #include <QTextDocumentFragment>
+#include <QTextDocument>
+#include <QTextBlock>
+#include <QTextList>
 #include <QXmlStreamReader>
 
 namespace {
@@ -130,7 +133,17 @@ PageData parsePage(const QByteArray &bytes, bool discussion)
             item.setUrl(QUrl(attr(tag, legacy ? "data-url" : "content-href")));
         }
         if (discussion) item.setText(plain(body.match(block).captured(1)));
+        const int before = page.rows.size();
         add(page, item, comment);
+        if (!comment && page.rows.size() > before) {
+            auto row = page.rows.last().toMap();
+            bool ok;
+            const int score = attr(tag, legacy ? "data-score" : "score").toInt(&ok);
+            if (ok && !tag.contains("score-hidden")) row["score"] = score;
+            const int count = attr(tag, legacy ? "data-comments-count" : "comment-count").toInt(&ok);
+            if (ok && count >= 0) row["commentsCount"] = count;
+            page.rows.last() = row;
+        }
     }
     page.valid = !page.rows.isEmpty();
     if (!discussion && page.valid) {
@@ -215,7 +228,106 @@ QString age(qint64 timestamp)
     return QObject::tr("%1d ago").arg(seconds / 86400);
 }
 
-void unpack(PageData &page, const QJsonArray &children, bool comments, int depth = 0)
+// Restrict automatic downloads to Reddit image hosts. The signed preview
+// query must survive decoding JSON, including older &amp; separators.
+QString mediaUrl(QString text)
+{
+    const QUrl u(text.replace("&amp;", "&"), QUrl::StrictMode);
+    const auto host = u.host();
+    if (!u.isValid() || u.scheme() != "https" || u.port(-1) != -1 || !u.userInfo().isEmpty()
+        || !(host == "i.redd.it" || host == "preview.redd.it" || host == "external-preview.redd.it"
+             || host.endsWith(".thumbs.redditmedia.com"))) return {};
+    return u.toString(QUrl::FullyEncoded);
+}
+
+QString preview(const QJsonArray &sizes, const QJsonObject &source, int target)
+{
+    int best = 0;
+    QString selected;
+    auto consider = [&](const QJsonObject &image) {
+        const int width = image["width"].toInt(image["x"].toInt());
+        const auto link = mediaUrl(image["url"].toString(image["u"].toString()));
+        if (link.isEmpty()) return;
+        if (selected.isEmpty() || (best < target && width > best)
+            || (width >= target && width < best)) {
+            selected = link;
+            best = width;
+        }
+    };
+    for (const auto &size : sizes) consider(size.toObject());
+    consider(source);
+    return selected;
+}
+
+QVariantList photos(const QJsonObject &data)
+{
+    QVariantList result;
+    const auto gallery = data["gallery_data"].toObject()["items"].toArray();
+    const auto metadata = data["media_metadata"].toObject();
+    for (const auto &value : gallery) {
+        const auto item = value.toObject();
+        const auto image = metadata[item["media_id"].toString()].toObject();
+        if (image["e"] != "Image") continue;
+        const auto source = image["s"].toObject();
+        const auto url = preview(image["p"].toArray(), source, 480);
+        if (!url.isEmpty()) result.append(QVariantMap{{"src", url}, {"caption", item["caption"].toString()}});
+        if (result.size() >= 20) break;
+    }
+    if (!result.isEmpty() || data["is_video"].toBool()) return result;
+    const auto images = data["preview"].toObject()["images"].toArray();
+    const auto image = images.isEmpty() ? QJsonObject() : images.first().toObject();
+    auto url = preview(image["resolutions"].toArray(), image["source"].toObject(), 480);
+    if (url.isEmpty()) {
+        const auto direct = mediaUrl(data["url_overridden_by_dest"].toString(data["url"].toString()));
+        if (QUrl(direct).host() == "i.redd.it") url = direct;
+    }
+    if (!url.isEmpty()) result.append(QVariantMap{{"src", url}, {"caption", ""}});
+    return result;
+}
+
+// Qt Quick's styled text accepts a small set of tags. Emit only those we
+// construct here, never remote HTML or user-supplied image tags.
+QString styledBody(const QString &body)
+{
+    if (body.isEmpty() || body.size() > 50000) return {};
+    QTextDocument doc;
+    doc.setMarkdown(body, QTextDocument::MarkdownFeatures(QTextDocument::MarkdownDialectGitHub) | QTextDocument::MarkdownNoHTML);
+    QString out;
+    for (auto block = doc.begin(); block.isValid(); block = block.next()) {
+        const auto format = block.blockFormat();
+        const bool code = format.hasProperty(QTextFormat::BlockCodeLanguage)
+            || format.hasProperty(QTextFormat::BlockCodeFence);
+        if (!out.isEmpty()) out += block.textList() || code ? "<br>" : "<br><br>";
+        if (format.intProperty(QTextFormat::BlockQuoteLevel)) out += "┃ ";
+        if (auto list = block.textList()) {
+            out += list->format().style() == QTextListFormat::ListDecimal
+                ? list->itemText(block).toHtmlEscaped() + " " : QString("• ");
+        }
+        for (auto it = block.begin(); !it.atEnd(); ++it) {
+            const auto part = it.fragment();
+            const auto f = part.charFormat();
+            QString text = f.isImageFormat() ? QObject::tr("[image]") : part.text().toHtmlEscaped();
+            text.replace(QChar::LineSeparator, "<br>");
+            if (code || f.fontFixedPitch()) {
+                text.replace(' ', QChar::Nbsp);
+                text = "<font color=\"#a5d8ff\">" + text + "</font>";
+            }
+            if (f.fontWeight() >= QFont::Bold || format.headingLevel()) text = "<b>" + text + "</b>";
+            if (f.fontItalic()) text = "<i>" + text + "</i>";
+            if (f.fontStrikeOut()) text = "<s>" + text + "</s>";
+            const auto href = f.anchorHref();
+            QUrl link(href, QUrl::StrictMode);
+            if (href.startsWith('/') && !href.startsWith("//"))
+                link = QUrl("https://www.reddit.com").resolved(link);
+            if (link.isValid() && link.scheme() == "https" && !link.host().isEmpty() && link.userInfo().isEmpty())
+                text = "<a href=\"" + link.toString(QUrl::FullyEncoded).toHtmlEscaped() + "\">" + text + "</a>";
+            out += text;
+        }
+    }
+    return out;
+}
+
+void unpack(PageData &page, const QJsonArray &children, bool comments, bool discussion, int depth = 0)
 {
     if (depth > 20) return;
     for (const auto &child : children) {
@@ -226,26 +338,33 @@ void unpack(PageData &page, const QJsonArray &children, bool comments, int depth
         const auto path = discussionPath(data["permalink"].toString());
         if (!comments && (path.isEmpty() || data["title"].toString().isEmpty())) continue;
         const QUrl url(data["url"].toString());
-        const QUrl thumb(data["thumbnail"].toString());
-        const bool image = thumb.scheme() == "https" && thumb.host().endsWith(".thumbs.redditmedia.com");
+        const bool concealed = data["over_18"].toBool() || data["spoiler"].toBool();
+        const auto body = data[comments ? "body" : "selftext"].toString();
+        const auto pictures = comments ? QVariantList{} : photos(data);
+        auto thumb = concealed ? QString() : mediaUrl(data["thumbnail"].toString());
+        if (!concealed && thumb.isEmpty() && !pictures.isEmpty()) {
+            const auto previews = data["preview"].toObject()["images"].toArray();
+            if (!previews.isEmpty()) thumb = preview(previews.first().toObject()["resolutions"].toArray(), {}, 96);
+        }
         QVariantMap row{
             {"path", path}, {"id", data["name"].toString()},
             {"title", data["title"].toString()}, {"author", data["author"].toString()},
-            {"body", data[comments ? "body" : "selftext"].toString()},
+            {"body", body}, {"formatted", discussion ? styledBody(body) : QString()},
+            {"photos", pictures}, {"concealed", concealed}, {"spoiler", data["spoiler"].toBool()},
             {"subreddit", data["subreddit"].toString()}, {"depth", qMin(9, depth)},
             {"created", age(qint64(data["created_utc"].toDouble()))},
-            {"score", data["score"].toInt()}, {"commentsCount", data["num_comments"].toInt()},
+            {"score", data["score"].toInt()}, {"commentsCount", data["num_comments"].toInt(-1)},
             {"domain", data["domain"].toString()}, {"isSelfPost", data["is_self"].toBool()},
-            {"isScoreHidden", data["score_hidden"].toBool()}, {"saved", data["saved"].toBool()},
+            {"isScoreHidden", !data["score"].isDouble() || data["score_hidden"].toBool() || data["hide_score"].toBool()}, {"saved", data["saved"].toBool()},
             {"likes", data["likes"].isBool() ? (data["likes"].toBool() ? 1 : -1) : 0},
             {"isSticky", data["stickied"].toBool()}, {"isNSFW", data["over_18"].toBool()},
             {"isArchived", data["archived"].toBool()}, {"flairText", data["link_flair_text"].toString()},
-            {"gilded", data["gilded"].toInt()}, {"thumbnailUrl", image ? thumb.toString() : QString()},
+            {"gilded", data["gilded"].toInt()}, {"thumbnailUrl", thumb},
             {"url", url.scheme() == "https" && !url.host().isEmpty() ? url.toString() : QString()}
         };
         page.rows.append(row);
         if (comments)
-            unpack(page, data["replies"].toObject()["data"].toObject()["children"].toArray(), true, depth + 1);
+            unpack(page, data["replies"].toObject()["data"].toObject()["children"].toArray(), true, true, depth + 1);
     }
 }
 }
@@ -259,12 +378,12 @@ PageData parseReddit(const QByteArray &bytes, bool discussion)
     const auto listing = root["data"].toObject();
     if (root["kind"] != "Listing" || !listing["children"].isArray()) return {};
     PageData result;
-    unpack(result, listing["children"].toArray(), false);
+    unpack(result, listing["children"].toArray(), false, discussion);
     if (discussion) {
         if (result.rows.isEmpty()) return {};
         const auto replies = parts[1].toObject()["data"].toObject()["children"];
         if (!replies.isArray()) return {};
-        unpack(result, replies.toArray(), true);
+        unpack(result, replies.toArray(), true, true);
     } else {
         const auto next = listing["after"].toString();
         if (QRegularExpression("^t3_[A-Za-z0-9]+$").match(next).hasMatch()) result.next = next;

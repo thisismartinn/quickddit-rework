@@ -1,12 +1,12 @@
 # Quickddit for Nokia N9 and N950
 
-[Alpha 8 handoff and N9 test checklist](HANDOFF.md)
+[Alpha 9 handoff and N9 test checklist](HANDOFF.md)
 
-Alpha 8 brings the running Quickddit window forward when you tap its
-launcher icon again. Close older versions once when upgrading. QR and
-Wi-Fi sign-in now use Reddit’s standard authorization page. For QR
-sign-in, log in to Reddit in your other phone’s browser first and open
-the link in that same browser. Use the updated Wi-Fi helper with Alpha 8.
+Alpha 9 checks your pasted return link before you submit it, shows verification
+progress and offers **Open my Front Page** after Reddit accepts the code.
+In API mode, posts show score and comment count. Open a discussion to read
+formatted text and browse Reddit image previews. Tap to reveal images marked
+NSFW or spoiler. Close older versions once before upgrading.
 
 On MeeGo Harmattan PR1.3, public
 reading, post search and threaded comments use the native Qt 5 UI. The
