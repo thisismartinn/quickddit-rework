@@ -80,6 +80,12 @@ QNetworkRequest OAuth::request(QUrl url)
 void OAuth::clearTokens()
 {
     checking = false;
+    accountName.clear();
+    if (profile) {
+        auto old = profile;
+        profile = nullptr;
+        old->abort();
+    }
     if (pending) {
         auto old = pending;
         pending = nullptr;
@@ -94,8 +100,8 @@ bool OAuth::configure(QString value, QString redirect)
 {
     if (storing) return false;
     value = value.trimmed();
-    if (value != id && saved()) {
-        status = tr("Forget the saved account before changing client IDs.");
+    if (value != id && (saved() || signedIn())) {
+        status = tr("Sign out before changing the client ID.");
         emit changed();
         return false;
     }
@@ -130,7 +136,7 @@ bool OAuth::saved() const
 void OAuth::saveLogin() { if (signedIn()) keyring("save"); }
 void OAuth::restoreLogin() { if (saved() && !signedIn()) keyring("load"); }
 
-void OAuth::keyring(QByteArray action)
+void OAuth::keyring(QByteArray action, bool removeSettings)
 {
     if (busy() || !state.isEmpty() || id.isEmpty()) return;
     auto helper = new QProcess(this);
@@ -139,7 +145,7 @@ void OAuth::keyring(QByteArray action)
     emit changed();
     helper->setProcessEnvironment(phoneEnvironment());
     helper->setStandardErrorFile(QProcess::nullDevice());
-    const auto done = [this, helper, action](bool ok) {
+    const auto done = [this, helper, action, removeSettings](bool ok) {
         const auto result = helper->readAllStandardOutput();
         helper->deleteLater();
         storing = false;
@@ -148,7 +154,8 @@ void OAuth::keyring(QByteArray action)
             status = tr("Sign-in saved on this phone.");
         } else if (ok && action == "remove" && result == "ok") {
             QSettings().remove("reddit/identity");
-            forget();
+            if (removeSettings) forget();
+            else signOut();
             return;
         } else if (ok && action == "load" && !result.isEmpty()) {
             refresh = QString::fromUtf8(QByteArray::fromBase64(result, QByteArray::AbortOnBase64DecodingErrors));
@@ -177,13 +184,23 @@ void OAuth::keyring(QByteArray action)
     helper->closeWriteChannel();
 }
 
+void OAuth::signOut()
+{
+    if (storing) return;
+    cancelLogin();
+    clearTokens();
+    if (saved()) return keyring("remove");
+    status.clear();
+    emit changed();
+}
+
 void OAuth::forget()
 {
     if (storing) return;
     cancelLogin();
     if (saved()) {
         clearTokens();
-        return keyring("remove");
+        return keyring("remove", true);
     }
     clearTokens();
     id.clear();
@@ -244,9 +261,9 @@ void OAuth::prepareLogin()
     query.addQueryItem("state", state);
     query.addQueryItem("redirect_uri", QUrl::toPercentEncoding(callback));
     query.addQueryItem("duration", "permanent");
-    query.addQueryItem("scope", "read");
+    query.addQueryItem("scope", "read identity");
     authorization.setQuery(query);
-    status = tr("Approve read access on Reddit within ten minutes.");
+    status = tr("Allow Quickddit to read posts and see your username within ten minutes.");
     deadline.start(600000);
 }
 
@@ -491,7 +508,33 @@ void OAuth::exchange(const QString &code, bool restoring)
         expiry = QDateTime::currentSecsSinceEpoch() + qMax(0, json["expires_in"].toInt(3600) - 60);
         if (restoring) refresh = restored;
         if (!updated.isEmpty()) refresh = updated;
+        if (login || restoring) {
+            accountName.clear();
+            // Previously saved read-only grants remain usable without reauthorization.
+            if (!json.contains("scope") || json["scope"].toString().split(' ').contains("identity"))
+                lookupUsername();
+        }
         finish({});
         if (login || restoring) emit authorized();
+    });
+}
+
+// Profile failure must never interrupt the feed or invalidate an existing grant.
+void OAuth::lookupUsername()
+{
+    auto req = request(QUrl("https://oauth.reddit.com/api/v1/me"));
+    req.setRawHeader("Authorization", "Bearer " + token);
+    auto reply = profile = manager->get(req);
+    QTimer::singleShot(15000, reply, [reply] { if (reply->isRunning()) reply->abort(); });
+    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+        reply->deleteLater();
+        if (reply != profile) return;
+        profile = nullptr;
+        if (!signedIn() || reply->error() ||
+            reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() != 200) return;
+        const auto name = QJsonDocument::fromJson(reply->readAll()).object()["name"].toString();
+        if (!QRegularExpression("^[A-Za-z0-9_-]{1,32}$").match(name).hasMatch()) return;
+        accountName = name;
+        emit changed();
     });
 }

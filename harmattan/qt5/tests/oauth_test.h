@@ -1,3 +1,4 @@
+#include <QCoreApplication>
 #include <QImage>
 #include <QTcpSocket>
 #pragma once
@@ -56,8 +57,13 @@ public:
             if (grants == 4 && (grant != "refresh_token" || form.queryItemValue("refresh_token") != "example-refresh"))
                 qFatal("Invalid refresh grant");
             return new FakeReply(req, 200, grants == 3
-                ? R"({"access_token":"user","refresh_token":"example-refresh","expires_in":3600})"
+                ? R"({"scope":"identity read","access_token":"user","refresh_token":"example-refresh","expires_in":3600})"
                 : R"({"access_token":"public","expires_in":3600})", this);
+        }
+        if (req.url() == QUrl("https://oauth.reddit.com/api/v1/me")) {
+            if (op != GetOperation || req.rawHeader("Authorization") != "Bearer user")
+                qFatal("Invalid profile request");
+            return new FakeReply(req, 200, R"({"name":"N9_Reader"})", this);
         }
         if (op != GetOperation || req.url().host() != "oauth.reddit.com"
             || req.rawHeader("Authorization") != "Bearer public")
@@ -118,7 +124,7 @@ inline int oauthTest()
     const QUrl approval(auth.loginUrl());
     if (approval.adjusted(QUrl::RemoveQuery) != QUrl("https://www.reddit.com/api/v1/authorize")
         || QUrlQuery(approval).queryItemValue("client_id") != "sample_id"
-        || QUrlQuery(approval).queryItemValue("scope") != "read"
+        || QUrlQuery(approval).queryItemValue("scope", QUrl::FullyDecoded) != "read identity"
         || QUrlQuery(approval).queryItemValue("response_type") != "code")
         return oauthFailure(__LINE__);
     const auto png = QByteArray::fromBase64(auth.loginQr().section(',', 1).toLatin1());
@@ -149,9 +155,15 @@ inline int oauthTest()
     browser.write("GET /quickddit?state=" + state.toLatin1() + "&code=example HTTP/1.1\r\nHost: localhost:8080\r\n\r\n");
     loop.exec();
     if (!auth.signedIn() || auth.bearer() != "user") return oauthFailure(__LINE__);
+    QCoreApplication::processEvents();
+    if (auth.username() != "N9_Reader") return oauthFailure(__LINE__);
     auth.ensure(true);
     loop.exec();
     if (fake.grants != 4 || !timeout.isActive()) return oauthFailure(__LINE__);
+    auth.signOut();
+    if (auth.signedIn() || !auth.username().isEmpty() || !auth.bearer().isEmpty()
+        || auth.clientId() != "sample_id" || auth.redirectUrl() != fake.expectedRedirect)
+        return oauthFailure(__LINE__);
     auth.forget();
     if (auth.signedIn() || !auth.bearer().isEmpty() || !auth.clientId().isEmpty()) return oauthFailure(__LINE__);
     qInfo() << "Installed app, search, 401 renewal, port 8080 callback, user grant and refresh passed";

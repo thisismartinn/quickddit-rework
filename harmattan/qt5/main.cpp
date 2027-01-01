@@ -2,6 +2,8 @@
 #include "relay.h"
 #include <QGuiApplication>
 #include <QQuickView>
+#include <QQuickItem>
+#include <QTimer>
 #include <QQmlContext>
 #include "launcher.h"
 #include <QSslConfiguration>
@@ -39,6 +41,32 @@ int main(int argc, char **argv)
     view.setSource(QUrl("qrc:/main.qml"));
     if (view.status() == QQuickView::Error)
         return 1;
+    // The Harmattan component caches a snapshot of the shared status pixmap.
+    // Refresh after focus changes and recover from missed XDamage notifications
+    // while visible. Leave taps, orientation and rendering to the native bar.
+    for (auto item : view.rootObject()->findChildren<QQuickItem *>()) {
+        if (!item->inherits("MDeclarativeStatusBar") ||
+            item->metaObject()->indexOfMethod("queryPixmap()") < 0) continue;
+        auto timer = new QTimer(item);
+        timer->setInterval(10000);
+        auto refresh = [item, &view] {
+            if (view.isActive() && view.isExposed() && item->isVisible())
+                QMetaObject::invokeMethod(item, "queryPixmap", Qt::QueuedConnection);
+        };
+        QObject::connect(timer, &QTimer::timeout, item, refresh);
+        auto sync = [timer, refresh, &view] {
+            if (!view.isActive() || !view.isVisible() || view.windowState() == Qt::WindowMinimized) {
+                timer->stop();
+                return;
+            }
+            refresh();
+            timer->start();
+        };
+        QObject::connect(&view, &QWindow::activeChanged, item, sync);
+        QObject::connect(&view, &QWindow::visibilityChanged, item, sync);
+        sync();
+        break;
+    }
     view.showFullScreen();
     launcher.attach(&view);
     return app.exec();

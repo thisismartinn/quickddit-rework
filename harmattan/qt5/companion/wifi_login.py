@@ -33,7 +33,9 @@ def validate(link):
     if not link.startswith(PREFIX) or not link.isascii() or any(ord(c) <= 32 for c in link) or "#" in link:
         raise ValueError("Invalid authorization request")
     fields = parse_qs(link[len(PREFIX):], strict_parsing=True, keep_blank_values=True)
-    expected = {"scope": ["read"], "response_type": ["code"], "duration": ["permanent"]}
+    if fields.pop("scope", None) not in (["read"], ["read identity"]):
+        raise ValueError("Unexpected Reddit permissions")
+    expected = {"response_type": ["code"], "duration": ["permanent"]}
     if any(fields.pop(k, None) != v for k, v in expected.items()):
         raise ValueError("Only read-only authorization is supported")
     if set(fields) != {"state", "client_id", "redirect_uri"} or any(len(v) != 1 for v in fields.values()):

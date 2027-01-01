@@ -1,12 +1,11 @@
 # Quickddit for Nokia N9 and N950
 
-[Alpha 9 handoff and N9 test checklist](HANDOFF.md)
+[Alpha 10 handoff and N9 test checklist](HANDOFF.md)
 
-Alpha 9 checks your pasted return link before you submit it, shows verification
-progress and offers **Open my Front Page** after Reddit accepts the code.
-In API mode, posts show score and comment count. Open a discussion to read
-formatted text and browse Reddit image previews. Tap to reveal images marked
-NSFW or spoiler. Close older versions once before upgrading.
+Alpha 10 puts the source selector and account together in **Settings**.
+The feed shows the subreddit and wrapping flair above each title, then
+the author, time, points and comments. Quickddit refreshes the native
+status bar when you return to the app and periodically while in front.
 
 On MeeGo Harmattan PR1.3, public
 reading, post search and threaded comments use the native Qt 5 UI. The
@@ -14,9 +13,9 @@ standard package has no WebKit dependency. This version is read-only.
 
 ## Use your installed app
 
-1. Open the bottom-right menu and choose **Settings → Reddit API settings**.
+1. Open the bottom-right menu and choose **Settings → Source → Reddit API → Set up Reddit API**.
 2. Enter the client ID below your installed app name on
-   [Reddit](https://www.reddit.com/prefs/apps). Choose **Save and use Reddit API**.
+   [Reddit](https://www.reddit.com/prefs/apps). Choose **Save**.
    Quickddit requests public posts directly from Reddit. No client secret,
    password, desktop companion or SSH connection is needed.
 3. Choose **Subreddits** in the menu to change communities. Tap the list
@@ -28,15 +27,22 @@ For optional sign-in, enter your exact registered redirect URL in API settings,
 for example `http://localhost:8080/`. Preserve the path and trailing slash
 as registered. Public API browsing does not require the browser callback.
 
-For a personal front page, run [wifi_login.py](harmattan/qt5/companion/wifi_login.py)
+New sign-ins request `read` and `identity` to show your Reddit username.
+Existing read-only sessions still work and show **Signed in**. To see
+your username, sign out and authorize again. **Sign out** keeps your app
+settings and removes the saved sign-in from this phone.
+
+Choose **Sign in with a QR code** to use another phone. For automatic
+return over Wi-Fi, use the Alpha 10 helper. Older helpers reject the new permissions.
+To start it, run [wifi_login.py](harmattan/qt5/companion/wifi_login.py)
 with Python 3 and the OpenSSL command line tool on a computer on the same
-private Wi-Fi network. Select **Wi-Fi sign-in** in Quickddit, enter the
+private Wi-Fi network. Select **Sign in over Wi-Fi** in Quickddit, enter the
 address shown and compare the pairing codes. Approve Reddit in the
 computer browser. The callback returns automatically and the helper exits.
 There is no SSH setup. [Full instructions and QR fallback](harmattan/qt5/README.md#automatic-wi-fi-sign-in).
 
 You can save sign-in through the phone credential store and restore it
-from API settings next time. The experimental WebMee build option remains
+from Settings next time. The experimental WebMee build option remains
 unverified.
 
 ## Reading options
@@ -44,18 +50,17 @@ unverified.
 | Source | Requirements |
 | --- | --- |
 | Reddit API | An installed-app client ID with Reddit API access. Account sign-in is optional. |
-| Public pages | No registration. Reddit often refuses direct anonymous requests. |
+| Public Reddit | No registration. Reddit often refuses direct anonymous requests. |
 | Redlib | Opt-in third-party host redlib.hbubli.cc sees your IP address and requested pages. Availability varies. |
-| Desktop login | Experimental GraphQL companion with continuous SSH and desktop sign-in. |
+| Desktop companion | Experimental GraphQL companion with continuous SSH and desktop sign-in. |
 | Saved pages | Local HTML files, no network required. |
 
-Choose **Menu → Settings** to switch readers. API
+Choose **Menu → Settings → Source** to switch readers. API
 errors never trigger automatic requests to a third-party frontend.
 
 **Test status** — The lightweight ARM package builds. Desktop tests cover OAuth with
 simulated Reddit responses, JSON parsing and saved pages. An N9 user confirmed public API reading in Alpha 4. The port 8080 loopback test passed, as did the TLS handoff between
-the helper and a desktop build using simulated authorization. Live account sign-in and the updated
-phone UI still need device testing. Redlib
+the helper and a desktop build using simulated authorization. The user confirmed Alpha 9 worked on the N9. Alpha 10 still needs a live username, status bar and UI check. Redlib
 worked in desktop tests but timed out or cancelled on a phone.
 
 [Installation and setup](harmattan/qt5/README.md) ·

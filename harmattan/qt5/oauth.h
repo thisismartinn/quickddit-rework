@@ -15,6 +15,7 @@ class OAuth : public QObject {
     Q_PROPERTY(bool embedded READ embedded CONSTANT)
     Q_PROPERTY(QString loginUrl READ loginUrl NOTIFY changed)
     Q_PROPERTY(bool signedIn READ signedIn NOTIFY changed)
+    Q_PROPERTY(QString username READ username NOTIFY changed)
     Q_PROPERTY(bool saved READ saved NOTIFY changed)
     Q_PROPERTY(bool checkingLogin READ checkingLogin NOTIFY changed)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
@@ -25,6 +26,7 @@ public:
     QString message() const { return status; }
     QString loginUrl() const { return authorization.toString(QUrl::FullyEncoded); }
     bool signedIn() const { return !refresh.isEmpty(); }
+    QString username() const { return accountName; }
     bool checkingLogin() const { return checking; }
     bool busy() const { return pending || storing || wifi; }
     Q_INVOKABLE bool configure(QString value, QString redirect = {});
@@ -43,6 +45,7 @@ public:
     Q_INVOKABLE QString callbackIssue(QString redirect) const;
     Q_INVOKABLE void complete(QString redirect);
     Q_INVOKABLE void cancelLogin();
+    Q_INVOKABLE void signOut();
     Q_INVOKABLE void forget();
     void ensure(bool renew = false);
     QByteArray bearer() const { return token; }
@@ -58,7 +61,10 @@ private:
     QString pairing;
     bool checking = false;
     bool storing = false;
-    void keyring(QByteArray action);
+    void keyring(QByteArray action, bool removeSettings = false);
+    void lookupUsername();
+    QString accountName;
+    QNetworkReply *profile = nullptr;
     void exchange(const QString &code = {}, bool restoring = false);
     void finish(QString error);
     void clearTokens();

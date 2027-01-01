@@ -5,16 +5,64 @@ AbstractPage {
     id: settings
     signal useApi(bool frontPage)
     signal leave()
+    signal sourceChosen(string sourceKey)
+    property string currentSource
+    property var keys: ["API", "Public", "Redlib", "Saved", "Desktop"]
+    property var names: ["Reddit API", "Public Reddit", "Redlib", "Saved pages", "Desktop companion"]
+    property bool editing: false
+    property bool reloadAfterRemoval: false
+    onBusyChanged: {
+        if (!busy && reloadAfterRemoval) {
+            reloadAfterRemoval = false
+            if (!reddit.saved) sourceChosen("API")
+        }
+    }
+    property bool choosingApi: false
+    property bool api: choosingApi || currentSource === "API"
+    property string account: reddit.username ? qsTr("Signed in as u/%1").arg(reddit.username) : qsTr("Signed in")
+    function choose(key) {
+        top()
+        choosingApi = key === "API" && !reddit.clientId
+        if (!choosingApi && key !== currentSource) sourceChosen(key)
+    }
+    SelectionDialog {
+        id: sources
+        titleText: qsTr("Source")
+        model: settings.names
+        onAccepted: {
+            var key = settings.keys[selectedIndex]
+            if (key === "Redlib" && settings.currentSource !== key) confirmRedlib.open()
+            else if (key) settings.choose(key)
+        }
+    }
+    QueryDialog {
+        id: confirmRedlib
+        titleText: qsTr("Use Redlib?")
+        message: qsTr("redlib.hbubli.cc will see your IP address and the pages you read. No Reddit credentials are sent.")
+        acceptButtonText: qsTr("Use Redlib")
+        rejectButtonText: qsTr("Cancel")
+        onAccepted: settings.choose("Redlib")
+    }
+    QueryDialog {
+        id: removeApi
+        titleText: qsTr("Remove API settings?")
+        message: qsTr("This signs you out, removes your saved sign-in and clears the client ID and redirect URL.")
+        acceptButtonText: qsTr("Remove")
+        rejectButtonText: qsTr("Cancel")
+        onAccepted: reddit.forget()
+    }
     property string method: ""
     property bool paste: false
     property bool success: false
     property bool active: !!reddit.loginUrl || reddit.wifiActive
     property bool overview: !active && !reddit.checkingLogin && !success && method !== "wifi"
     property bool manual: !!reddit.loginUrl && !reddit.wifiActive
-    title: reddit.checkingLogin || active || success || method === "wifi" ? qsTr("Reddit sign-in") : qsTr("Reddit API settings")
+    title: reddit.checkingLogin || active || success || method === "wifi" ? qsTr("Reddit sign-in") : editing ? qsTr("API settings") : qsTr("Settings")
     busy: reddit.busy
 
     function reset() {
+        editing = false
+        choosingApi = false
         method = ""
         success = false
         paste = false
@@ -29,7 +77,7 @@ AbstractPage {
     }
     function start(kind) {
         top()
-        if (!reddit.configure(client.text, redirect.text)) return
+        if (!reddit.clientId || reddit.busy) return
         method = kind
         if (kind === "wifi") return
         reddit.begin()
@@ -65,6 +113,7 @@ AbstractPage {
             onClicked: {
                 if (settings.success) settings.useApi(true)
                 else if (settings.active || settings.method === "wifi") settings.cancel()
+                else if (settings.editing) { settings.editing = false; settings.top() }
                 else settings.leave()
             }
         }
@@ -80,79 +129,151 @@ AbstractPage {
             y: 16
             width: parent.width - 32
             spacing: 14
-            Label {
+            Column {
                 width: parent.width
-                font.bold: true
-                font.pixelSize: 28
-                color: reddit.signedIn && !settings.active && !reddit.checkingLogin ? "#79d9a1" : constant.colorLight
-                text: reddit.checkingLogin ? qsTr("Verifying account…") :
-                      settings.manual ? (settings.paste ? qsTr("2 of 2 · Finish sign-in") : qsTr("1 of 2 · Approve on Reddit")) :
-                      settings.method === "wifi" ? qsTr("Wi-Fi sign-in") :
-                      reddit.signedIn ? qsTr("Signed in to Reddit") :
-                      reddit.saved ? qsTr("Saved sign-in available") :
-                      reddit.clientId ? qsTr("Public browsing") : qsTr("Set up Reddit API")
-            }
-            Label {
-                width: parent.width
-                textFormat: Text.PlainText
-                visible: !!text
-                text: reddit.checkingLogin ? "" : reddit.message
-            }
-            Label {
-                width: parent.width
-                visible: settings.success
-                text: qsTr("Your personal feed is ready. Save this sign-in if you want to restore it after closing Quickddit.")
-            }
-            Button {
-                width: parent.width
-                visible: reddit.signedIn && (settings.overview || settings.success)
-                enabled: !reddit.busy
-                text: qsTr("Open my Front Page")
-                onClicked: settings.useApi(true)
-            }
-            Button {
-                width: parent.width
-                visible: (settings.overview || settings.success) && (reddit.signedIn || reddit.saved)
-                enabled: !reddit.busy
-                text: !reddit.signedIn ? qsTr("Restore saved sign-in") :
-                      reddit.saved ? qsTr("Update saved sign-in") : qsTr("Save sign-in on this phone")
-                onClicked: {
-                    settings.top()
-                    if (reddit.signedIn) reddit.saveLogin()
-                    else reddit.restoreLogin()
+                visible: settings.overview && !settings.editing
+                SettingsRow {
+                    title: qsTr("Source")
+                    value: settings.names[Math.max(0, settings.keys.indexOf(settings.api ? "API" : settings.currentSource))]
+                    enabled: !reddit.busy
+                    onClicked: {
+                        sources.selectedIndex = settings.keys.indexOf(settings.api ? "API" : settings.currentSource)
+                        sources.open()
+                    }
+                }
+                Label {
+                    width: parent.width
+                    visible: !settings.api
+                    text: settings.currentSource === "Public" ? qsTr("Read public Reddit pages without a client ID.") :
+                          settings.currentSource === "Redlib" ? qsTr("Pages come from redlib.hbubli.cc.") :
+                          settings.currentSource === "Saved" ? qsTr("Read pages saved in MyDocs/Quickddit.") :
+                          qsTr("Connect to the desktop companion over SSH.")
+                    font.pixelSize: 22
+                }
+                Column {
+                    visible: settings.api
+                    width: parent.width
+                    Item { width: 1; height: 16 }
+                    Label { width: parent.width; font.bold: true; font.pixelSize: 26; text: qsTr("Reddit account") }
+                    Label {
+                        width: parent.width
+                        font.pixelSize: 22
+                        textFormat: Text.PlainText
+                        color: "#b2b2b4"
+                        text: reddit.signedIn ? settings.account :
+                              reddit.saved ? qsTr("Saved sign-in available") :
+                              reddit.clientId ? qsTr("Browsing without an account") : qsTr("Enter a client ID to browse Reddit.")
+                    }
+                    Item { width: 1; height: 16 }
+                    Button {
+                        visible: reddit.signedIn
+                        width: Math.min(322, parent.width)
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        enabled: !reddit.busy
+                        text: qsTr("Sign out")
+                        onClicked: {
+                            reddit.signOut()
+                            if (reddit.busy) settings.reloadAfterRemoval = true
+                            else settings.sourceChosen("API")
+                        }
+                    }
+                    Column {
+                        width: parent.width
+                        visible: !!reddit.clientId && !reddit.signedIn
+                        enabled: !reddit.busy
+                        SettingsRow {
+                            visible: reddit.saved
+                            title: qsTr("Restore saved sign-in")
+                            onClicked: reddit.restoreLogin()
+                        }
+                        SettingsRow {
+                            title: qsTr("Sign in with a QR code")
+                            detail: qsTr("Use another phone")
+                            onClicked: settings.start("qr")
+                        }
+                        SettingsRow {
+                            title: qsTr("Sign in over Wi-Fi")
+                            detail: qsTr("Use a computer on the same network")
+                            onClicked: settings.start("wifi")
+                        }
+                        SettingsRow {
+                            title: qsTr("Sign in on this phone")
+                            detail: qsTr("Open the N9 browser")
+                            onClicked: settings.start("browser")
+                        }
+                        SettingsRow {
+                            visible: reddit.embedded
+                            title: qsTr("Experimental login window")
+                            onClicked: settings.start("embedded")
+                        }
+                    }
+                    Item { width: 1; height: reddit.signedIn ? 20 : 0 }
+                    SettingsRow {
+                        title: reddit.clientId ? qsTr("API settings") : qsTr("Set up Reddit API")
+                        detail: qsTr("Client ID and redirect URL")
+                        enabled: !reddit.busy
+                        onClicked: {
+                            client.text = reddit.clientId
+                            redirect.text = reddit.redirectUrl
+                            settings.editing = true
+                            settings.top()
+                        }
+                    }
                 }
             }
-            Button {
-                visible: settings.success
+            Label {
                 width: parent.width
-                text: qsTr("Back to API settings")
-                enabled: !reddit.busy
-                onClicked: settings.reset()
+                visible: !settings.overview
+                font.bold: true
+                font.pixelSize: 26
+                textFormat: Text.PlainText
+                text: reddit.checkingLogin ? qsTr("Verifying account…") :
+                      settings.manual ? (settings.paste ? qsTr("2 of 2 · Finish sign-in") : qsTr("1 of 2 · Approve on Reddit")) :
+                      settings.method === "wifi" ? qsTr("Wi-Fi sign-in") : settings.account
+            }
+            Label {
+                width: parent.width
+                visible: settings.api && !!text
+                textFormat: Text.PlainText
+                text: reddit.checkingLogin ? "" : reddit.message
             }
             Column {
-                visible: settings.overview
+                width: parent.width
+                visible: settings.success
+                spacing: 12
+                Button {
+                    width: parent.width
+                    text: qsTr("View frontpage")
+                    enabled: !reddit.busy
+                    onClicked: settings.useApi(true)
+                }
+                Button {
+                    width: parent.width
+                    text: reddit.saved ? qsTr("Update saved sign-in") : qsTr("Save sign-in on this phone")
+                    enabled: !reddit.busy
+                    onClicked: reddit.saveLogin()
+                }
+                Button {
+                    width: parent.width
+                    text: qsTr("Back to settings")
+                    enabled: !reddit.busy
+                    onClicked: { settings.reset(); settings.sourceChosen("API") }
+                }
+            }
+            Column {
+                visible: settings.editing
                 width: parent.width
                 spacing: 12
-                Label { width: parent.width; text: qsTr("Installed app client ID") }
+                Label { width: parent.width; text: qsTr("Client ID") }
                 TextField {
                     id: client
                     width: parent.width
-                    placeholderText: qsTr("Client ID below the app name")
+                    placeholderText: qsTr("ID below the installed app name")
                     inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
                     maximumLength: 128
                     readOnly: reddit.busy
                 }
-                Button {
-                    width: parent.width
-                    enabled: !reddit.busy
-                    text: qsTr("Save and use Reddit API")
-                    onClicked: {
-                        settings.top()
-                        if (reddit.configure(client.text, redirect.text)) settings.useApi(false)
-                    }
-                }
-                Label { width: parent.width; font.bold: true; text: qsTr("Account sign-in · optional") }
-                Label { width: parent.width; text: qsTr("Registered redirect URL") }
+                Label { width: parent.width; text: qsTr("Redirect URL") }
                 TextField {
                     id: redirect
                     width: parent.width
@@ -164,24 +285,40 @@ AbstractPage {
                 Label {
                     width: parent.width
                     font.pixelSize: 22
-                    text: qsTr("Match Reddit’s app settings exactly, including the host, port, path and final slash.")
-                }
-                Button { width: parent.width; enabled: !reddit.busy; text: qsTr("Sign in with QR code"); onClicked: settings.start("qr") }
-                Button { width: parent.width; enabled: !reddit.busy; text: qsTr("Wi-Fi sign-in"); onClicked: settings.start("wifi") }
-                Button { width: parent.width; enabled: !reddit.busy; text: qsTr("Use system browser"); onClicked: settings.start("browser") }
-                Button {
-                    visible: reddit.embedded
-                    width: parent.width
-                    enabled: !reddit.busy
-                    text: qsTr("Open experimental login window")
-                    onClicked: settings.start("embedded")
+                    text: qsTr("Use the exact URL registered with Reddit, including the port and final slash.")
                 }
                 Button {
                     width: parent.width
+                    enabled: !reddit.busy && !!client.text.trim() && !!redirect.text.trim()
+                    text: qsTr("Save")
+                    onClicked: {
+                        settings.top()
+                        if (reddit.configure(client.text, redirect.text)) {
+                            settings.reset()
+                            settings.sourceChosen("API")
+                        }
+                    }
+                }
+                Button {
+                    width: parent.width
+                    visible: reddit.signedIn
                     enabled: !reddit.busy
-                    text: qsTr("Forget client ID and sign out")
+                    text: reddit.saved ? qsTr("Update saved sign-in") : qsTr("Save sign-in on this phone")
+                    onClicked: { settings.top(); reddit.saveLogin() }
+                }
+                Button {
+                    width: parent.width
+                    visible: reddit.saved && !reddit.signedIn
+                    enabled: !reddit.busy
+                    text: qsTr("Remove saved sign-in")
+                    onClicked: reddit.signOut()
+                }
+                Button {
+                    width: parent.width
+                    enabled: !reddit.busy
+                    text: qsTr("Remove API settings")
                     visible: !!reddit.clientId
-                    onClicked: { settings.top(); reddit.forget() }
+                    onClicked: removeApi.open()
                 }
             }
             Column {

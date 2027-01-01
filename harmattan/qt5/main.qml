@@ -12,18 +12,21 @@ PageStackWindow {
     property string sortPath: ""
     property string listing: (community ? "/r/" + community + "/" : "/") + sortPath
     property string threadPath: ""
-    property string section: sortPath === "new/" ? "New" : sortPath === "top/" ? "Top" : "Hot"
+    property string section: sortPath === "new/" ? "new" : sortPath === "top/" ? "top" : "hot"
 
     function refresh(sort) {
         sortPath = sort
         feed.load(listing)
         posts.positionViewAtBeginning()
     }
-    function mode(name, frontPage) {
+    function clearPages() {
         feed.clear()
         searchReader.clear()
         discussion.clear()
         threadPath = ""
+    }
+    function mode(name, frontPage) {
+        clearPages()
         community = frontPage ? "" : feed.lastCommunity()
         sourceName = name
         feed.api = discussion.api = apiMode
@@ -59,7 +62,7 @@ PageStackWindow {
 
     AbstractPage {
         id: home
-        title: (app.community ? "r/" + app.community : qsTr("Front Page")) + " · " + app.section + " · " + app.sourceName
+        title: (app.community ? "r/" + app.community.toLowerCase() : "frontpage") + " - " + app.section
         busy: feed.busy
         onHeaderClicked: posts.positionViewAtBeginning()
         tools: ToolBarLayout {
@@ -82,7 +85,7 @@ PageStackWindow {
             stock: app.apiMode
             route: app.listing
             showSettings: true
-            onRequestSettings: app.pageStack.push(preferences)
+            onRequestSettings: app.setup()
             onSelected: app.openThread(path)
         }
         Menu {
@@ -116,53 +119,8 @@ PageStackWindow {
                         app.pageStack.push(searchPage)
                     }
                 }
-                MenuItem { text: qsTr("Settings"); onClicked: app.pageStack.push(preferences) }
+                MenuItem { text: qsTr("Settings"); onClicked: app.setup() }
             }
-        }
-    }
-
-    AbstractPage {
-        id: preferences
-        title: qsTr("Settings")
-        tools: ToolBarLayout {
-            ToolIcon { anchors.left: parent.left; platformIconId: "toolbar-back"; onClicked: app.pageStack.pop() }
-        }
-        Flickable {
-            anchors.fill: parent
-            clip: true
-            contentHeight: choices.height + 32
-            Column {
-                id: choices
-                x: 16
-                y: 16
-                width: parent.width - 32
-                spacing: 12
-                Label {
-                    width: parent.width
-                    font.bold: true
-                    text: qsTr("Reading source") + " · " + app.sourceName
-                }
-                Button { width: parent.width; text: qsTr("Reddit API settings"); onClicked: app.setup() }
-                Label {
-                    width: parent.width
-                    font.pixelSize: 22
-                    text: reddit.signedIn ? qsTr("Signed in to Reddit") :
-                          reddit.clientId ? qsTr("Installed app configured") : qsTr("Requires a Reddit client ID")
-                }
-                Label { text: qsTr("Other sources"); font.bold: true; width: parent.width }
-                Button { width: parent.width; text: qsTr("Public Reddit pages"); onClicked: app.selectSource("Public") }
-                Button { width: parent.width; text: qsTr("Redlib · third party"); onClicked: confirmRedlib.open() }
-                Button { width: parent.width; text: qsTr("Saved pages · offline"); onClicked: app.selectSource("Saved") }
-                Button { width: parent.width; text: qsTr("Desktop login · SSH"); onClicked: app.selectSource("Desktop") }
-            }
-        }
-        QueryDialog {
-            id: confirmRedlib
-            titleText: qsTr("Use Redlib?")
-            message: qsTr("redlib.hbubli.cc will see your IP address and the pages you read. No Reddit credentials are sent.")
-            acceptButtonText: qsTr("Use Redlib")
-            rejectButtonText: qsTr("Cancel")
-            onAccepted: app.selectSource("Redlib")
         }
     }
 
@@ -274,6 +232,9 @@ PageStackWindow {
 
     RedditSettings {
         id: settings
+        currentSource: app.sourceName
+        onSourceChosen: app.mode(sourceKey)
+        onReloadAfterRemovalChanged: if (reloadAfterRemoval) app.clearPages()
         onLeave: app.pageStack.pop()
         onUseApi: {
             Qt.inputMethod.hide()

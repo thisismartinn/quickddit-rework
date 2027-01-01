@@ -2,6 +2,7 @@
   <qresource prefix="/">
     <file>AbstractPage.qml</file>
     <file>RedditSettings.qml</file>
+    <file>SettingsRow.qml</file>
     <file>Bubble.qml</file>
     <file>CommentDelegate.qml</file>
     <file>Constant.qml</file>

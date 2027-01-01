@@ -1,4 +1,4 @@
-# Quickddit for Nokia N9 / N950 • Qt 5 alpha 9
+# Quickddit for Nokia N9 / N950 • Qt 5 alpha 10
 
 The Harmattan PR1.3 target uses Qt 5 and adapts Quickddit's original
 header, toolbar, listing and comment delegates. It is a read-only reader.
@@ -25,10 +25,25 @@ for galleries of up to 20 images. Only the current preview loads.
 NSFW and spoiler images wait for a tap. Unsupported formats and failed
 downloads show an error. Use **Open link** for the original where available.
 
+## Account and status bar
+
+Choose **Settings → Source → Reddit API**. The API settings row opens
+the client ID and redirect URL form. Back leaves edits unsaved. New sign-ins
+ask for Reddit's `read` and `identity` permissions. Quickddit fetches the name
+from `/api/v1/me` and keeps it in memory. An older grant or a failed lookup
+shows **Signed in**. Sign out and sign in again to grant username access.
+**Sign out** clears this session and asks the phone to delete the saved
+sign-in while preserving the client ID and redirect URL.
+
+The native status bar still handles taps and orientation. Quickddit asks
+the Qt 5 component to refresh on focus and every ten seconds while active.
+On the N9, check the minute change and toggle Wi-Fi while Quickddit is in
+the background, then return and compare the indicators with the system.
+
 ## Launcher behavior
 
 Close any older Quickddit window once before upgrading. After launching
-Alpha 9, swipe away from a thread and tap the Quickddit icon again.
+Alpha 10, swipe away from a thread and tap the Quickddit icon again.
 The original window should return with the same page and scroll position.
 If you close the window or the OS terminates the app, the next launch
 starts a new session.
@@ -58,7 +73,7 @@ if HTTPS validation fails.
 
 **Public reading** requires an installed-app registration with API access.
 Open [Reddit apps](https://www.reddit.com/prefs/apps) and locate the ID
-under the name of your installed app. On the N9 open **Menu → Settings → Reddit API settings**, type that ID and tap **Save and use Reddit API**. The ID is public
+under the name of your installed app. On the N9 open **Menu → Settings → Source → Reddit API → Set up Reddit API**, type that ID and tap **Save**. The ID is public
 application metadata. Never enter a secret, password or token in this
 field. No SSH, companion or browser login is needed for this mode.
 Reddit may restrict access independently of whether you have an ID.
@@ -78,7 +93,7 @@ to page through results. Searching uses the existing read scope. Queries
 are sent to Reddit and are not saved in Quickddit settings.
 
 **Optional account sign-in** enables the personal front page. In
-**Settings → Reddit API settings**, enter the redirect URL already
+**Settings → Source → Reddit API → API settings**, enter the redirect URL already
 registered on Reddit. Quickddit accepts HTTP loopback URLs on
 `127.0.0.1` or `localhost` with an explicit port from 1024 to 65535 and
 an optional simple path. Examples include `http://localhost:8080`,
@@ -86,7 +101,7 @@ an optional simple path. Examples include `http://localhost:8080`,
 Match the registered host, port, path and trailing slash exactly.
 Query strings and fragments are unsupported. New setups default to
 port 8080. Existing Alpha 4 client IDs keep the previous 8765 URL until
-you edit it. **Save and use Reddit API** stores the URL on your phone.
+you edit it. **Save** stores the URL on your phone.
 This does not change the registration on Reddit.
 
 ### Automatic Wi-Fi sign-in
@@ -101,8 +116,8 @@ are needed.
    command line tool on PATH, open a terminal in the extracted bundle
    and run `python3 companion/wifi_login.py` (Windows can use
    `py companion/wifi_login.py`). Leave it running.
-2. In **Settings → Reddit API settings**, check the client ID and redirect,
-   tap **Wi-Fi sign-in**, enter the computer's displayed IPv4 address and
+2. In **Settings → Source → Reddit API → API settings**, check the client ID and redirect,
+   tap **Save**, then tap **Sign in over Wi-Fi**, enter the computer's displayed IPv4 address and
    tap **Connect to computer**.
 3. Compare all five groups of the pairing code on the two screens.
    If anything differs or you did not initiate the connection, cancel.
@@ -111,7 +126,7 @@ are needed.
 4. In the computer's browser verify you are on Reddit, approve the read
    request for your own app and keep Quickddit open. The helper receives
    the callback on loopback, sends it to the N9 and exits. Check the
-   phone for the result. Choose **Open my Front Page** for your personal feed.
+   phone for the result. Choose **View frontpage** for your personal feed.
    The N9 exchanges the authorization code directly with Reddit.
 5. Choose **Save sign-in on this phone** if
    desired. Use **Restore saved sign-in** on later launches.
@@ -128,7 +143,7 @@ The pairing code identifies a temporary TLS certificate. Comparing it
 is required to authenticate the computer. Use a trusted computer because
 it sees the short-lived callback. The script does not need your Reddit
 password or the N9's access and refresh tokens. This is independent of
-the older Desktop login source described below.
+the older Desktop companion source described below.
 
 ### QR sign-in with a modern browser
 
@@ -137,13 +152,12 @@ QR link in the same browser session. If Reddit sends you through login
 without showing an approval prompt, scan the same QR code again before
 it expires. If Reddit reports a bad redirect, compare the registered URL
 with the value on the N9, including the hostname and final slash. Update
-the Wi-Fi helper with the app because Alpha 9 uses the standard OAuth
-authorization endpoint.
+the Wi-Fi helper with the app because older versions reject the identity permission.
 
-1. Tap **Sign in with QR code**. Keep Quickddit open on API settings.
+1. Tap **Sign in with a QR code**. Keep Quickddit open.
 2. Scan the QR code with a trusted phone, or choose **Copy authorization
    link** and transfer it privately to your computer. Check that the login
-   page is on Reddit. Approve read access.
+   page is on Reddit. Allow access to your username and posts.
 3. Your browser redirects to the registered loopback address on the device
    that opened the link. A connection error is expected if nothing is
    listening there. Use a device with no other service listening on the
@@ -153,33 +167,33 @@ authorization endpoint.
    and paste it into the masked field. Quickddit checks the registered address,
    state and code locally. Follow the warning if the link is incomplete or
    belongs to another attempt. Once it matches, tap **Finish sign-in**.
-   Wait for **Verifying account…** to change to **Signed in to Reddit**
+   Wait for **Verifying account…** to change to **Signed in**
    or an error. Do this within ten minutes, before the code
    expires. If it expires, cancel and start again. Keep both links private
    and clear the clipboard afterward.
-5. Choose **Open my Front Page**. Quickddit talks directly to Reddit after approval.
+5. Choose **View frontpage**. Quickddit talks directly to Reddit after approval.
    No SSH, desktop companion or external token exchange is needed.
 
-**Use system browser** opens the same authorization request locally. The
+**Sign in on this phone** opens the same authorization request locally. The
 N9 browser may fail to render Reddit. If successful, Quickddit receives
 the callback automatically over loopback. Public API reading works without
-any account sign-in. The standard Alpha 9 package excludes WebKit.
+any account sign-in. The standard Alpha 10 package excludes WebKit.
 
 Tokens stay in memory by default. After signing in, reopen API settings
 and choose **Save sign-in on this phone** to store the refresh token in
 Harmattan's signond. On a later launch use **Restore saved sign-in**.
 If you change accounts, select **Update saved sign-in** to replace the
-previous one. **Forget client ID and sign out** requests deletion from
+previous one. **Remove API settings** requests deletion from
 signond and clears the client ID on success. If deletion fails, retry
 and revoke authorization in Reddit preferences. Forget the saved account
 before uninstalling the app. Other reader sources cannot use the tokens.
 
-Host tests use simulated OAuth responses. Live approval, signond, the
+Host tests use simulated OAuth responses. Live username lookup, signond, the
 phone UI and memory use still need hardware testing.
 
 ## Read through Redlib
 
-1. Launch Quickddit and tap the bottom-right menu → **Settings → Redlib**.
+1. Launch Quickddit and tap the bottom-right menu → **Settings → Source → Redlib**.
 2. Confirm the server name. The phone will contact
    [redlib.hbubli.cc](https://redlib.hbubli.cc) over HTTPS. This is an
    independent [Redlib](https://github.com/redlib-org/redlib) instance.
@@ -189,7 +203,7 @@ phone UI and memory use still need hardware testing.
    **Open**. Tap a post to read up to 200 replies from the returned page.
    Use **Load more** at the bottom of the feed for another page of posts.
 4. Quickddit remembers this choice. To stop using
-   Redlib, choose **Settings → Public Reddit pages** from the menu.
+   Redlib, choose **Settings → Source → Public Reddit** from the menu.
 
 No companion, SSH connection or account is needed. This is public reading
 only. A community server can be unavailable, rate limited or show stale
@@ -197,7 +211,7 @@ content. The app does not automatically forward requests to other instances.
 If a thread fails, go back and try another post. Opening an external link
 uses the phone browser.
 
-## Desktop login (experimental)
+## Desktop companion (experimental)
 
 The Harmattan Qt 5 runtime lacks a modern WebView. A desktop running
 Python 3.10+, Playwright and OpenSSH stays connected while you read.
@@ -207,7 +221,7 @@ the N9 over SSH. No Reddit app registration or API key is required.
 Use only a desktop and phone you trust. Other programs running as the
 same phone user can request readable threads while connected.
 
-1. Install the alpha 9 package and verify that you can SSH into the N9
+1. Install the alpha 10 package and verify that you can SSH into the N9
    as the **same normal user** who launches Quickddit. Check the host
    fingerprint. Use your phone address or SSH alias in place of the
    example below. Do not use root.
@@ -223,11 +237,11 @@ same phone user can request readable threads while connected.
    account checks. After the site shows your account, press Enter in
    the terminal. Keep this window and terminal open. You can use
    `--channel chrome` with an installed Chrome browser.
-4. On the phone choose **Settings → Desktop login**.
+4. On the phone choose **Settings → Source → Desktop companion**.
    Tap the refresh icon to reload. Try r/technology, a post, Back and Load more.
    The first page of available comments is displayed in document order.
    The browser action opens the phone browser with its own session.
-5. Choose **Settings → Public Reddit pages** to clear the app's desktop results and
+5. Choose **Settings → Source → Public Reddit** to clear the app's desktop results and
    switch back. Stop the companion with Ctrl+C to end the SSH relay and
    close the temporary browser. Switching modes alone leaves the relay
    running. Launching Quickddit starts in public mode.
@@ -253,10 +267,10 @@ operations or deny requests at any time.
 ## Saved pages and device smoke test
 
 Copy tests/technology.html and tests/n9test.html (Quickddit/ in the installer ZIP) to
-/home/user/MyDocs/Quickddit/ as the normal user. Choose **Settings → Saved pages**
+/home/user/MyDocs/Quickddit/ as the normal user. Choose **Settings → Source → Saved pages**
 in the bottom right menu, enter technology and tap Open. Tap Nokia N9
 offline test. Check that the example reply appears and Back restores the
-feed. Test rotation, keyboard input and edge swipes. Choose **Settings → Public Reddit pages**
+feed. Test rotation, keyboard input and edge swipes. Choose **Settings → Source → Public Reddit**
 to return to live pages. Saved pages remains active on restart until you switch sources.
 
 You can also save a fully rendered public Reddit listing as

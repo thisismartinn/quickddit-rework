@@ -25,122 +25,108 @@ ListItem {
     property var post: modelData
     property bool showSubreddit: true
 
-    height: Math.max(thumbnail.height, textColumn.height) + (2 * constant.paddingMedium)
+    height: content.height + 24
+
+    function number(value) {
+        return Number(value).toLocaleString(Qt.locale("en_US"), "f", 0)
+    }
 
     Column {
-        id: textColumn
-        anchors {
-            left: parent.left; right: thumbnail.left; margins: constant.paddingMedium
-            verticalCenter: parent.verticalCenter
-        }
-        height: childrenRect.height
-        spacing: constant.paddingSmall
-
-        Row {
-            anchors { left: parent.left; right: parent.right }
-            spacing: constant.paddingLarge
-
-            Bubble {
-                visible: post.flairText !== ""
-                maximumLineCount: 1
-                width: Math.min(implicitWidth, 140)
-                elide: Text.ElideRight
-                text: post.flairText
-            }
-            Bubble {
-                color: "green"
-                visible: !!post.isSticky
-                text: "Sticky"
-                font.bold: true
-            }
-
-            Bubble {
-                color: "red"
-                visible: !!post.isNSFW
-                text: "NSFW"
-                font.bold: true
-            }
-
-            Bubble {
-                color: "green"
-                visible: !!post.isPromoted
-                text: "Promoted"
-                font.bold: true
-            }
-
-            Bubble {
-                visible: post.gilded > 0
-                text: "Gilded"
-                color: "gold"
-                font.bold: true
-            }
-
-            Bubble {
-                visible: !!post.isArchived
-                text: "Archived"
-            }
-        }
-
-        Text {
-            id: titleText
-            anchors { left: parent.left; right: parent.right }
-            wrapMode: Text.Wrap
-            elide: Text.ElideRight
-            maximumLineCount: expanded ? 2147483647 : 3
-            font.pixelSize: constant.fontSizeDefault
-            color: constant.colorLight
-            font.bold: true
-            textFormat: Text.PlainText
-            text: post.title + " (" + post.domain + ")"
-        }
-
-        Text {
-            id: timeAndAuthorText
-            anchors { left: parent.left; right: parent.right }
-            wrapMode: Text.Wrap
-            elide: Text.ElideRight
-            maximumLineCount: 2
-            font.pixelSize: constant.fontSizeDefault
-            color: constant.colorMid
-            textFormat: Text.PlainText
-            text: "submitted " + post.created + " by " + post.author +
-                  (showSubreddit ? " to " + post.subreddit : "")
-        }
-
+        id: content
+        x: 16
+        y: 12
+        width: parent.width - 32
+        spacing: 6
         Flow {
             width: parent.width
-            spacing: constant.paddingMedium
+            spacing: 12
             Text {
-                font.pixelSize: 21
-                font.bold: true
-                color: post.likes < 0 ? constant.colorDislikes : "#ff995e"
-                text: post.isScoreHidden ? qsTr("Score hidden") :
-                      post.score + (post.score === 1 ? qsTr(" point") : qsTr(" points"))
+                visible: showSubreddit && !!post.subreddit
+                text: "r/" + post.subreddit
+                textFormat: Text.PlainText
+                font.pixelSize: constant.fontSizeXSmall
+                color: "#b2b2b4"
             }
-            Text {
-                font.pixelSize: 21
-                color: constant.colorLight
-                visible: post.commentsCount >= 0
-                text: post.commentsCount + (post.commentsCount === 1 ? qsTr(" comment") : qsTr(" comments"))
+            Repeater {
+                model: [post.flairText, post.isSticky ? "Sticky" : "", post.isNSFW ? "NSFW" : "",
+                        post.spoiler ? "Spoiler" : "", post.isPromoted ? "Promoted" : "",
+                        post.gilded > 0 ? "Gilded" : "", post.isArchived ? "Archived" : ""]
+                Bubble {
+                    visible: !!text
+                    text: modelData || ""
+                    font.pixelSize: constant.fontSizeXSmall
+                    color: index === 2 ? "#ff8b60" : constant.colorLight
+                    width: Math.min(implicitWidth, content.width - 10)
+                    wrapMode: Text.Wrap
+                }
+            }
+        }
+        Item {
+            width: parent.width
+            height: Math.max(details.height, thumbnail.height)
+            Column {
+                id: details
+                width: parent.width - (thumbnail.width ? thumbnail.width + 12 : 0)
+                spacing: 4
+                Text {
+                    width: parent.width
+                    wrapMode: Text.Wrap
+                    elide: Text.ElideRight
+                    maximumLineCount: expanded ? 2147483647 : 3
+                    font.pixelSize: constant.fontSizeDefault
+                    font.bold: true
+                    color: constant.colorLight
+                    textFormat: Text.PlainText
+                    text: post.title
+                }
+                Text {
+                    width: parent.width
+                    wrapMode: Text.Wrap
+                    font.pixelSize: constant.fontSizeXSmall
+                    font.bold: true
+                    color: "#e0e1e2"
+                    textFormat: Text.PlainText
+                    text: (post.author || "[deleted]") + (post.created ? " ⋅ " + post.created : "")
+                }
+                Text {
+                    width: parent.width
+                    wrapMode: Text.Wrap
+                    font.pixelSize: constant.fontSizeXSmall
+                    textFormat: Text.StyledText
+                    color: "#e0e1e2"
+                    text: {
+                        var score = post.isScoreHidden ? qsTr("Score hidden") :
+                            number(post.score) + (post.score === 1 ? qsTr(" point") : qsTr(" points"))
+                        var colorCode = post.likes < 0 ? constant.colorDislikes : constant.colorLikes
+                        return "<font color='" + colorCode + "'>" + score + "</font>" +
+                            (post.commentsCount >= 0 ? " ⋅ " + number(post.commentsCount) +
+                            (post.commentsCount === 1 ? qsTr(" comment") : qsTr(" comments")) : "")
+                    }
+                }
+            }
+            Image {
+                id: thumbnail
+                anchors.right: parent.right
+                width: !expanded && post.thumbnailUrl ? 96 : 0
+                height: width
+                fillMode: Image.PreserveAspectFit
+                sourceSize.width: 96
+                source: width ? post.thumbnailUrl : ""
+                asynchronous: true
+                MouseArea {
+                    anchors.fill: parent
+                    enabled: !(post.photos && post.photos.length) && !post.isSelfPost && !!post.url
+                    onClicked: Qt.openUrlExternally(post.url)
+                }
             }
         }
     }
-
-    Image {
-        id: thumbnail
-        anchors { right: parent.right; verticalCenter: parent.verticalCenter; rightMargin: constant.paddingMedium }
-        width: !expanded && post.thumbnailUrl ? 96 : 0
-        height: width
-        fillMode: Image.PreserveAspectFit
-        sourceSize.width: 96
-        source: width ? post.thumbnailUrl : ""
-        asynchronous: true
-
-        MouseArea {
-            anchors.fill: parent
-            enabled: !(post.photos && post.photos.length) && !post.isSelfPost && !!post.url
-            onClicked: Qt.openUrlExternally(post.url)
-        }
+    Rectangle {
+        anchors.bottom: parent.bottom
+        x: 16
+        width: parent.width - 32
+        height: 1
+        color: "#383838"
     }
 
     Rectangle {
