@@ -270,7 +270,8 @@ QVariantList photos(const QJsonObject &data)
         if (image["e"] != "Image") continue;
         const auto source = image["s"].toObject();
         const auto url = preview(image["p"].toArray(), source, 480);
-        if (!url.isEmpty()) result.append(QVariantMap{{"src", url}, {"caption", item["caption"].toString()}});
+        const auto large = preview(image["p"].toArray(), source, 1080);
+        if (!url.isEmpty()) result.append(QVariantMap{{"src", url}, {"large", large}, {"caption", item["caption"].toString()}});
         if (result.size() >= 20) break;
     }
     if (!result.isEmpty() || data["is_video"].toBool()) return result;
@@ -281,7 +282,8 @@ QVariantList photos(const QJsonObject &data)
         const auto direct = mediaUrl(data["url_overridden_by_dest"].toString(data["url"].toString()));
         if (QUrl(direct).host() == "i.redd.it") url = direct;
     }
-    if (!url.isEmpty()) result.append(QVariantMap{{"src", url}, {"caption", ""}});
+    const auto large = preview(image["resolutions"].toArray(), image["source"].toObject(), 1080);
+    if (!url.isEmpty()) result.append(QVariantMap{{"src", url}, {"large", large.isEmpty() ? url : large}, {"caption", ""}});
     return result;
 }
 
@@ -327,8 +329,9 @@ QString styledBody(const QString &body)
     return out;
 }
 
-void unpack(PageData &page, const QJsonArray &children, bool comments, bool discussion, int depth = 0)
+void unpack(PageData &page, const QJsonArray &children, bool comments, bool discussion, QVariantList parents = {})
 {
+    const int depth = parents.size();
     if (depth > 20) return;
     for (const auto &child : children) {
         if (page.rows.size() >= 300) break;
@@ -363,8 +366,15 @@ void unpack(PageData &page, const QJsonArray &children, bool comments, bool disc
             {"url", url.scheme() == "https" && !url.host().isEmpty() ? url.toString() : QString()}
         };
         page.rows.append(row);
-        if (comments)
-            unpack(page, data["replies"].toObject()["data"].toObject()["children"].toArray(), true, true, depth + 1);
+        if (comments) {
+            const int index = page.rows.size() - 1;
+            QVariantList ancestors = parents;
+            ancestors.append(index);
+            unpack(page, data["replies"].toObject()["data"].toObject()["children"].toArray(), true, true, ancestors);
+            row["parents"] = parents;
+            row["replyCount"] = page.rows.size() - index - 1;
+            page.rows[index] = row;
+        }
     }
 }
 }

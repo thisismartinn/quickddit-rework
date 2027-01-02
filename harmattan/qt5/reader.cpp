@@ -1,3 +1,6 @@
+#include "phoneenvironment.h"
+#include <QGuiApplication>
+#include <QClipboard>
 #include "oauth.h"
 #include <QUrlQuery>
 #include <QSet>
@@ -14,6 +17,50 @@
 #include <QRegularExpression>
 
 static const QString redlibOrigin = QStringLiteral("https://redlib.hbubli.cc");
+
+bool Reader::collapseReplies() const
+{
+    return QSettings().value("comments/collapseReplies", true).toBool();
+}
+
+void Reader::setCollapseReplies(bool collapse)
+{
+    if (collapse == collapseReplies()) return;
+    QSettings().setValue("comments/collapseReplies", collapse);
+    emit collapseChanged();
+}
+
+QString Reader::threadLink() const
+{
+    static const QRegularExpression thread("^/r/[A-Za-z0-9_]{1,32}/comments/[a-zA-Z0-9]+/$");
+    return thread.match(current).hasMatch() ? "https://www.reddit.com" + current : QString();
+}
+
+void Reader::copyThread()
+{
+    if (threadLink().isEmpty()) return;
+    QGuiApplication::clipboard()->setText(threadLink());
+    emit linkNotice(tr("Thread link copied"));
+}
+
+void Reader::shareThread()
+{
+    if (threadLink().isEmpty()) return;
+    auto helper = new QProcess(this);
+    helper->setProcessEnvironment(phoneEnvironment());
+    helper->setStandardErrorFile(QProcess::nullDevice());
+    auto done = [this, helper](bool ok) {
+        helper->deleteLater();
+        if (!ok) emit linkNotice(tr("Sharing unavailable. Choose Copy link."));
+    };
+    connect(helper, &QProcess::errorOccurred, this, [done](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart) done(false);
+    });
+    connect(helper, qOverload<int, QProcess::ExitStatus>(&QProcess::finished), this,
+            [done](int code, QProcess::ExitStatus how) { done(!code && how == QProcess::NormalExit); });
+    QTimer::singleShot(8000, helper, &QProcess::kill);
+    helper->start("/opt/quickddit/login/bin/quickddit-share", QStringList{threadLink()});
+}
 
 QString Reader::startupSource(bool configured) const
 {

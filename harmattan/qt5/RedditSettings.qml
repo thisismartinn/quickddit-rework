@@ -5,6 +5,8 @@ AbstractPage {
     id: settings
     signal useApi(bool frontPage)
     signal leave()
+    property bool collapseReplies: true
+    signal toggleReplies()
     signal sourceChosen(string sourceKey)
     property string currentSource
     property var keys: ["API", "Public", "Redlib", "Saved", "Desktop"]
@@ -256,6 +258,24 @@ AbstractPage {
                             redirect.text = reddit.redirectUrl
                             settings.editing = true
                             settings.top()
+                        }
+                    }
+                    Item {
+                        width: parent.width
+                        height: Math.max(84, collapseLabel.height + 24)
+                        Label {
+                            id: collapseLabel
+                            anchors { left: parent.left; right: collapseSwitch.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                            text: qsTr("Collapse replies by default")
+                            wrapMode: Text.WordWrap
+                            font.pixelSize: 24
+                            MouseArea { anchors.fill: parent; onClicked: settings.toggleReplies() }
+                        }
+                        Switch {
+                            id: collapseSwitch
+                            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                            Binding { target: collapseSwitch; property: "checked"; value: settings.collapseReplies }
+                            onCheckedChanged: if (checked !== settings.collapseReplies) settings.toggleReplies()
                         }
                     }
                 }

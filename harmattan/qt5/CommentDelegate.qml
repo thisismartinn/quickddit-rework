@@ -25,6 +25,8 @@ Item {
 
     property var comment: modelData
     property bool folded: false
+    property bool repliesHidden: false
+    signal toggleBranch()
     width: ListView.view ? ListView.view.width : parent.width
     height: mainItem.height
 
@@ -167,9 +169,19 @@ Item {
                 onLinkActivated: if (link.indexOf("https://") === 0) Qt.openUrlExternally(link)
 
             }
+            Text {
+                visible: comment.replyCount > 0
+                font.pixelSize: 21
+                color: "#79caff"
+                text: !commentDelegate.repliesHidden ? qsTr("Hide replies") :
+                      comment.replyCount === 1 ? qsTr("Show 1 reply") : qsTr("Show %1 replies").arg(comment.replyCount)
+            }
         }
 
-        onClicked: commentDelegate.folded = !commentDelegate.folded
+        onClicked: {
+            if (comment.replyCount > 0) commentDelegate.toggleBranch()
+            else commentDelegate.folded = !commentDelegate.folded
+        }
 
         Rectangle {
             id: savedRect

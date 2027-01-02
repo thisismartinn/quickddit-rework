@@ -22,7 +22,25 @@ int main(int argc, char **argv)
     fake.expectedRedirect = "http://127.0.0.1:8080";
     OAuth auth(nullptr, &fake);
     if (!auth.configure("sample_id", fake.expectedRedirect)) return 1;
+    Reader discussion;
+    discussion.setProperty("offline", true);
+    discussion.load("/r/test/");
+    if (!discussion.threadLink().isEmpty()) qFatal("Listing shared as a thread");
+    discussion.load("/r/test/comments/abc/");
+    discussion.copyThread();
+    if (app.clipboard()->text() != "https://www.reddit.com/r/test/comments/abc/")
+        qFatal("Wrong discussion link");
+    discussion.setCollapseReplies(false);
+    if (Reader().collapseReplies()) qFatal("Reply preference lost");
+    discussion.setCollapseReplies(true);
     QQuickView view;
+    const auto rows = parseReddit(R"([{"kind":"Listing","data":{"children":[{"kind":"t3","data":{"title":"Post","permalink":"/r/test/comments/abc/"}}]}},
+        {"data":{"children":[{"kind":"t1","data":{"author":"One","body":"Parent","replies":{"data":{"children":[
+        {"kind":"t1","data":{"author":"Two","body":"Child","replies":{"data":{"children":[
+        {"kind":"t1","data":{"author":"Three","body":"Grandchild"}}]}}}}]}}}},
+        {"kind":"t1","data":{"author":"Four","body":"Sibling"}}]}}])", true).rows;
+    if (rows.size() != 5) qFatal("Invalid thread fixture");
+    view.rootContext()->setContextProperty("threadRows", rows);
     view.rootContext()->setContextProperty("reddit", &auth);
     view.setResizeMode(QQuickView::SizeRootObjectToView);
     view.setSource(QUrl::fromLocalFile(QFileInfo("tests/settings.qml").absoluteFilePath()));
@@ -106,6 +124,29 @@ int main(int argc, char **argv)
     if (!control("viewer")->isVisible() || root->property("showStatusBar").toBool() ||
         prefs->property("orientationLock") == control("viewer")->property("orientationLock"))
         qFatal("Viewer must allow rotation");
+    auto viewer = control("viewer");
+    auto point = [&](int dx) {
+        return viewer->mapToScene(viewer->boundingRect().center() + QPointF(dx, 0)).toPoint();
+    };
+    auto device = QTest::createTouchDevice();
+    QTest::touchEvent(&view, device).press(0,point(-40)).press(1,point(40));
+    for (int d : {65, 100, 155, 190}) {
+        QTest::qWait(70);
+        QTest::touchEvent(&view, device).move(0,point(-d)).move(1,point(d));
+    }
+    QTest::touchEvent(&view, device).release(0,point(-190)).release(1,point(190));
+    QTest::qWait(200);
+    qInfo() << "Pinch scale" << viewer->property("zoom");
+    if (viewer->property("zoom").toReal() <= 1) qFatal("Pinch failed");
+    QTest::mousePress(&view,Qt::LeftButton,Qt::NoModifier,point(0));
+    QTest::mouseMove(&view,point(100),80);
+    QTest::mouseRelease(&view,Qt::LeftButton,Qt::NoModifier,point(100));
+    if (viewer->property("shiftX").toReal() <= 0) qFatal("Pan failed");
+    QTest::qWait(600);
+    QTest::mouseDClick(&view,Qt::LeftButton,Qt::NoModifier,point(0));
+    QTest::qWait(600);
+    if (viewer->property("zoom").toReal() != 1 || viewer->property("shiftX").toReal() != 0)
+        qFatal("Double tap reset failed");
     tap("closePhoto");
     QTest::qWait(700);
     if (!root->property("inPortrait").toBool() || !root->property("showStatusBar").toBool())
@@ -129,6 +170,21 @@ int main(int argc, char **argv)
     checkSource();
     if (!auth.signedIn() || auth.username()!="N9_Reader" || !prefs->property("success").toBool())
         qFatal("Sign-in did not finish");
-    qInfo() << "Settings tap tests passed";
+    QMetaObject::invokeMethod(root, "showThread");
+    QTest::qWait(800);
+    auto checkBranches = [&](int expected) {
+        QTest::qWait(250);
+        QVariant result;
+        QMetaObject::invokeMethod(root, "branchMask", Q_RETURN_ARG(QVariant, result));
+        if (result.toInt() != expected) qFatal("Branches %d expected %d",result.toInt(),expected);
+    };
+    checkBranches(9);
+    QMetaObject::invokeMethod(root, "expandParent");
+    checkBranches(15);
+    QMetaObject::invokeMethod(root, "hideChild");
+    checkBranches(11);
+    QMetaObject::invokeMethod(root, "expandParent");
+    checkBranches(9);
+    qInfo() << "Settings, clipboard, pinch, pan, reset and comment branch tests passed";
     return 0;
 }

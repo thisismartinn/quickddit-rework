@@ -1,3 +1,4 @@
+#include "phoneenvironment.h"
 #include "oauth.h"
 #include <QNetworkProxy>
 #include "qr/qrcodegen.hpp"
@@ -48,19 +49,6 @@ QUrl returnAddress(QString text)
         (url.fragment().isEmpty() || url.fragment() == "_" || url.fragment() == "_=_"))
         url.setFragment(QString());
     return url;
-}
-
-QProcessEnvironment phoneEnvironment()
-{
-    auto env = QProcessEnvironment::systemEnvironment();
-    // The private login window uses the device Qt 4 stack.
-    for (const auto &key : env.keys()) {
-        if (key.startsWith("QT_") || key.startsWith("QML") || key.startsWith("N9_")
-            || key == "LD_LIBRARY_PATH" || key == "LD_PRELOAD" || key == "SSL_CERT_FILE"
-            || key == "GIO_MODULE_DIR" || key == "FONTCONFIG_FILE")
-            env.remove(key);
-    }
-    return env;
 }
 
 const QString grant("https://oauth.reddit.com/grants/installed_client");

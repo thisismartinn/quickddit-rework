@@ -47,6 +47,8 @@ int main(int argc, char **argv)
         "replies":{"data":{"children":[{"kind":"t1","data":{"body":"Reply","replies":""}}]}}}}]}})";
     auto conversation = parseReddit("[" + api + "," + tree + "]", true);
     CHECK(conversation.valid && conversation.rows.size() == 3 && conversation.rows.last().toMap()["depth"] == 1);
+    CHECK(conversation.rows[1].toMap()["replyCount"].toInt() == 1);
+    CHECK(conversation.rows[2].toMap()["parents"].toList() == QVariantList{1});
     CHECK(!parseReddit("{}", false).valid && !parseReddit("[]", true).valid);
     CHECK(front.rows.first().toMap()["commentsCount"] == 2);
     const QByteArray media = R"json({"kind":"Listing","data":{"children":[{"kind":"t3","data":{
@@ -62,6 +64,7 @@ int main(int argc, char **argv)
     CHECK(gallery["concealed"].toBool() && gallery["thumbnailUrl"].toString().isEmpty());
     CHECK(gallery["isScoreHidden"].toBool() && photos.size() == 2);
     CHECK(photos.first().toMap()["src"] == "https://preview.redd.it/b.jpg?a=1&b=2");
+    CHECK(photos.first().toMap()["large"] == "https://i.redd.it/b.jpg");
     CHECK(photos.first().toMap()["caption"] == "first");
     const auto styled = gallery["formatted"].toString();
     CHECK(styled.contains("<b>Hi</b>") && styled.contains("https://www.reddit.com/r/test/"));

@@ -34,7 +34,7 @@ Column {
         MouseArea {
             anchors.fill: parent
             enabled: photo.status === Image.Ready && !!gallery.current
-            onClicked: gallery.openPhoto(gallery.current.src)
+            onClicked: gallery.openPhoto(gallery.current.large || gallery.current.src)
         }
         Label {
             anchors.centerIn: parent

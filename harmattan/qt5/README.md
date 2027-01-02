@@ -1,4 +1,4 @@
-# Quickddit for Nokia N9 / N950 • Qt 5 alpha 13
+# Quickddit for Nokia N9 / N950 • Qt 5 alpha 14
 
 The Harmattan PR1.3 target uses Qt 5 and adapts Quickddit's original
 header, toolbar, listing and comment delegates. It is a read-only reader.
@@ -15,7 +15,9 @@ persists across launches except for the temporary SSH companion.
 ## Orientation
 
 The feed, settings, search and threads stay in portrait. Tap a loaded
-photo to view it full-screen in either orientation. Tap the image to
+photo to view it full-screen in either orientation. Pinch up to 4×, drag to
+pan, or double-tap to zoom in or return to fit. Rotation resets the zoom.
+Only the full-screen viewer requests a larger preview. Tap the image to
 toggle Back. Back returns to the thread in portrait. Videos open outside
 Quickddit and follow the player’s orientation settings.
 
@@ -31,6 +33,18 @@ Open a post for an inline still preview. Use **Previous** and **Next**
 for galleries of up to 20 images. Only the current preview loads.
 NSFW and spoiler images wait for a tap. Unsupported formats and failed
 downloads show an error. Use **Open link** for the original where available.
+
+## Reading and sharing threads
+
+In Reddit API mode, top-level comments stay visible. Tap a parent comment
+to show or hide its replies. The count includes loaded descendants only.
+Nested branches keep their state while you scroll. A new thread or refresh
+uses the **Collapse replies by default** switch in Settings under Reddit API.
+Tap a single comment without replies to fold its text.
+
+In Comments, open the bottom-right menu. **Share thread** opens the N9
+share chooser. **Copy link** puts the Reddit discussion URL on the clipboard.
+Both use the same link as **Open in browser**, even for an external post.
 
 ## Account and status bar
 
@@ -50,7 +64,7 @@ the background, then return and compare the indicators with the system.
 ## Launcher behavior
 
 Close any older Quickddit window once before upgrading. After launching
-Alpha 13, swipe away from a thread and tap the Quickddit icon again.
+Alpha 14, swipe away from a thread and tap the Quickddit icon again.
 The original window should return with the same page and scroll position.
 If you close the window or the OS terminates the app, the next launch
 starts a new session.
@@ -184,7 +198,7 @@ the Wi-Fi helper with the app because older versions reject the identity permiss
 **Phone browser** opens the same authorization request locally. The
 N9 browser may fail to render Reddit. If successful, Quickddit receives
 the callback automatically over loopback. Public API reading works without
-any account sign-in. The standard Alpha 13 package excludes WebKit.
+any account sign-in. The standard Alpha 14 package excludes WebKit.
 
 ### Connection refused
 
@@ -250,7 +264,7 @@ the N9 over SSH. No Reddit app registration or API key is required.
 Use only a desktop and phone you trust. Other programs running as the
 same phone user can request readable threads while connected.
 
-1. Install the alpha 13 package and verify that you can SSH into the N9
+1. Install the alpha 14 package and verify that you can SSH into the N9
    as the **same normal user** who launches Quickddit. Check the host
    fingerprint. Use your phone address or SSH alias in place of the
    example below. Do not use root.

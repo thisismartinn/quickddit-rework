@@ -15,7 +15,7 @@ sed -e 's#^ROOT=.*#ROOT=$WEBMEE#' -e 's|/opt/n9browser|/opt/quickddit/login|g' -
     -e '/^# STAGE_ONLY/,$d' deploy.sh >build/stage-login.sh
 pkg="$WEBMEE/out/arm/quickddit"
 PKG="$pkg" STAGE_ONLY=1 sh build/stage-login.sh
-install -m755 build-login/quickddit-{login,keyring} "$pkg/bin/"
+install -m755 build-login/quickddit-{login,keyring,share} "$pkg/bin/"
 "$TOOLCHAIN/bin/arm-none-linux-gnueabi-strip" --strip-unneeded "$pkg"/bin/quickddit-*
 # Never ship local trust overrides from the build machine.
 cat /usr/share/ca-certificates/mozilla/*.crt > "$pkg/etc/ssl/ca-certificates.crt"

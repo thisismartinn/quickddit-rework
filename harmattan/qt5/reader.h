@@ -24,9 +24,15 @@ class Reader : public QObject {
     Q_PROPERTY(bool offline MEMBER offline)
     Q_PROPERTY(bool redlib MEMBER redlib)
     Q_PROPERTY(bool desktop MEMBER desktop)
+    Q_PROPERTY(bool collapseReplies READ collapseReplies WRITE setCollapseReplies NOTIFY collapseChanged)
     Q_PROPERTY(bool more READ more NOTIFY changed)
 public:
     explicit Reader(QObject *parent = nullptr, QNetworkAccessManager *transport = nullptr);
+    bool collapseReplies() const;
+    void setCollapseReplies(bool collapse);
+    Q_INVOKABLE QString threadLink() const;
+    Q_INVOKABLE void copyThread();
+    Q_INVOKABLE void shareThread();
     void setOAuth(OAuth *session);
     QVariantList rows() const { return page.rows; }
     bool busy() const { return waiting || reply || socket; }
@@ -42,6 +48,8 @@ public:
     Q_INVOKABLE bool useRedlibOnStart() const;
     Q_INVOKABLE void rememberRedlib(bool enabled);
 signals:
+    void collapseChanged();
+    void linkNotice(QString text);
     void changed();
 private:
     enum Source { Public, Old, Atom, Redlib, RedditApi };

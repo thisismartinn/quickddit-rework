@@ -12,6 +12,22 @@ ListView {
     signal openPhoto(string address)
     signal selected(string path)
     clip: true
+    property var folds: ({})
+    onModelChanged: folds = ({})
+    function collapsed(row, topLevel) {
+        return folds[row] === undefined ? topLevel && reader.collapseReplies : folds[row]
+    }
+    function hidden(parents) {
+        if (!parents) return false
+        for (var i = 0; i < parents.length; ++i)
+            if (collapsed(parents[i], i === 0)) return true
+        return false
+    }
+    function toggle(row, topLevel) {
+        var value = !collapsed(row, topLevel)
+        folds[row] = value
+        foldsChanged()
+    }
     model: reader.rows
     delegate: stock ? (isThread ? threadRow : postRow) : basicRow
     Component {
@@ -23,12 +39,19 @@ ListView {
         Loader {
             width: list.width
             property var entry: modelData
+            property int rowIndex: index
+            active: index === 0 || !list.hidden(entry.parents)
+            height: item ? item.height : 0
             sourceComponent: index === 0 ? threadHeader : replyRow
         }
     }
     Component {
         id: replyRow
-        CommentDelegate { comment: entry }
+        CommentDelegate {
+            comment: entry
+            repliesHidden: list.collapsed(rowIndex, entry.depth === 0)
+            onToggleBranch: list.toggle(rowIndex, entry.depth === 0)
+        }
     }
     Component {
         id: threadHeader

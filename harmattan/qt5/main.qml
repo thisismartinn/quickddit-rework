@@ -239,6 +239,8 @@ PageStackWindow {
     RedditSettings {
         id: settings
         currentSource: app.sourceName
+        collapseReplies: discussion.collapseReplies
+        onToggleReplies: discussion.collapseReplies = !discussion.collapseReplies
         onSourceChosen: app.mode(sourceKey)
         onReloadAfterRemovalChanged: if (reloadAfterRemoval) app.clearPages()
         onLeave: app.pageStack.pop()
@@ -279,10 +281,17 @@ PageStackWindow {
                 app.pageStack.push(viewer)
             }
         }
+        InfoBanner { id: linkBanner }
+        Connections {
+            target: discussion
+            function onLinkNotice(text) { linkBanner.text = text; linkBanner.show() }
+        }
         Menu {
             id: threadMenu
             MenuLayout {
-                MenuItem { text: qsTr("Open in browser"); onClicked: Qt.openUrlExternally("https://www.reddit.com" + app.threadPath) }
+                MenuItem { text: qsTr("Share thread"); onClicked: discussion.shareThread() }
+                MenuItem { text: qsTr("Copy link"); onClicked: discussion.copyThread() }
+                MenuItem { text: qsTr("Open in browser"); onClicked: Qt.openUrlExternally(discussion.threadLink()) }
                 MenuItem { text: qsTr("Refresh comments"); onClicked: discussion.load(app.threadPath) }
             }
         }
