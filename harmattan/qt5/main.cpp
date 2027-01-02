@@ -1,3 +1,4 @@
+#include "readinglist.h"
 #include "oauth.h"
 #include "relay.h"
 #include <QGuiApplication>
@@ -27,12 +28,14 @@ int main(int argc, char **argv)
     tls.setProtocol(QSsl::TlsV1_2OrLater);
     QSslConfiguration::setDefaultConfiguration(tls);
     OAuth oauth;
+    ReadingList library;
     Reader feed, thread, search;
     search.setOAuth(&oauth);
     search.setProperty("api", true);
     feed.setOAuth(&oauth);
     thread.setOAuth(&oauth);
     QQuickView view;
+    view.rootContext()->setContextProperty("readingList", &library);
     view.rootContext()->setContextProperty("reddit", &oauth);
     view.rootContext()->setContextProperty("feed", &feed);
     view.rootContext()->setContextProperty("searchReader", &search);

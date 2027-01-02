@@ -22,6 +22,7 @@ ListItem {
     id: delegate
 
     property bool expanded: false
+    property bool visited: false
     property var post: modelData
     property bool showSubreddit: true
 
@@ -75,7 +76,7 @@ ListItem {
                     maximumLineCount: expanded ? 2147483647 : 3
                     font.pixelSize: constant.fontSizeDefault
                     font.bold: true
-                    color: constant.colorLight
+                    color: delegate.visited ? "#99999e" : constant.colorLight
                     textFormat: Text.PlainText
                     text: post.title
                 }

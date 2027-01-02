@@ -4,6 +4,21 @@ import com.nokia.meego 2.0
 Page {
     id: viewer
     property string address
+    property var inlineGallery: null
+    property var photos: []
+    property int position: 0
+    function openGallery(item) {
+        inlineGallery = item
+        photos = item.post.photos
+        showImage(item.position)
+    }
+    function showImage(index) {
+        if (index < 0 || index >= photos.length) return
+        position = index
+        reset()
+        address = photos[index].large || photos[index].src
+        if (inlineGallery) inlineGallery.position = index
+    }
     property real zoom: 1
     property real shiftX: 0
     property real shiftY: 0
@@ -30,7 +45,12 @@ Page {
     onWidthChanged: reset()
     onHeightChanged: reset()
     orientationLock: PageOrientation.Automatic
-    onStatusChanged: if (status === PageStatus.Inactive) address = ""
+    onStatusChanged: if (status === PageStatus.Inactive) {
+        inlineGallery = null
+        photos = []
+        position = 0
+        address = ""
+    }
 
     Rectangle { anchors.fill: parent; color: "black" }
     Image {
@@ -76,7 +96,22 @@ Page {
             anchors.fill: parent
             property point last
             property bool moved
-            onPressed: { last = Qt.point(mouse.x, mouse.y); moved = false }
+            property point start
+            property bool canSwipe
+            onPressed: {
+                start = last = Qt.point(mouse.x, mouse.y)
+                moved = false
+                canSwipe = viewer.zoom === 1 && viewer.photos.length > 1
+            }
+            onReleased: {
+                if (!canSwipe || viewer.zoom !== 1) return
+                var dx = mouse.x - start.x
+                var dy = mouse.y - start.y
+                if (Math.abs(dx) < 64 || Math.abs(dx) < 1.5 * Math.abs(dy)) return
+                moved = true
+                singleTap.stop()
+                viewer.showImage(viewer.position + (dx < 0 ? 1 : -1))
+            }
             onPositionChanged: {
                 if (!pressed) return
                 if (!moved && Math.abs(mouse.x-last.x) + Math.abs(mouse.y-last.y) < 8) return
@@ -105,6 +140,18 @@ Page {
             objectName: "closePhoto"
             platformIconId: "toolbar-back"
             onClicked: if (viewer.status === PageStatus.Active) viewer.pageStack.pop()
+        }
+    }
+    Rectangle {
+        visible: closeBar.visible && viewer.photos.length > 1
+        color: "#99000000"
+        anchors { right: parent.right; bottom: parent.bottom }
+        width: counter.width + 32
+        height: closeBar.height
+        Label {
+            id: counter
+            anchors.centerIn: parent
+            text: (viewer.position + 1) + " / " + viewer.photos.length
         }
     }
     onAddressChanged: { singleTap.stop(); reset(); closeBar.visible = true }

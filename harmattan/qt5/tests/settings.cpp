@@ -1,4 +1,5 @@
 #include "reader.h"
+#include "readinglist.h"
 #include "oauth_test.h"
 #include <QGuiApplication>
 #include <QQuickView>
@@ -33,12 +34,33 @@ int main(int argc, char **argv)
     discussion.setCollapseReplies(false);
     if (Reader().collapseReplies()) qFatal("Reply preference lost");
     discussion.setCollapseReplies(true);
+    ReadingList library;
+    const QString path = "/r/test/comments/abc/";
+    library.visit(path, "First");
+    library.visit(path, "Updated");
+    library.toggleBookmark(path, "Post");
+    library.visit("https://example.org", "Invalid");
+    library.setRecording(false);
+    library.visit("/r/test/comments/xyz/", "Paused");
+    ReadingList restored;
+    if (restored.recording() || restored.history().size() != 1 ||
+        restored.history().first().toMap()["title"] != "Updated" ||
+        !restored.visited().contains(path) || restored.bookmarks().size() != 1)
+        qFatal("Reading list restore failed");
+    library.clearHistory();
+    if (!ReadingList().history().isEmpty() || ReadingList().bookmarks().size() != 1)
+        qFatal("Clearing history affected bookmarks");
+    library.toggleBookmark(path, "Post");
+    if (!ReadingList().bookmarks().isEmpty()) qFatal("Bookmark removal failed");
+    library.setRecording(true);
+    library.visit(path, "Post");
     QQuickView view;
+    view.rootContext()->setContextProperty("readingList", &library);
     const auto rows = parseReddit(R"([{"kind":"Listing","data":{"children":[{"kind":"t3","data":{"title":"Post","permalink":"/r/test/comments/abc/"}}]}},
         {"data":{"children":[{"kind":"t1","data":{"author":"One","body":"Parent","replies":{"data":{"children":[
         {"kind":"t1","data":{"author":"Two","body":"Child","replies":{"data":{"children":[
         {"kind":"t1","data":{"author":"Three","body":"Grandchild"}}]}}}}]}}}},
-        {"kind":"t1","data":{"author":"Four","body":"Sibling"}}]}}])", true).rows;
+        {"kind":"t1","data":{"author":"Four","body":"Sibling with a long comment that wraps over several lines on the Nokia N9 display."}}]}}])", true).rows;
     if (rows.size() != 5) qFatal("Invalid thread fixture");
     view.rootContext()->setContextProperty("threadRows", rows);
     view.rootContext()->setContextProperty("reddit", &auth);
@@ -142,11 +164,23 @@ int main(int argc, char **argv)
     QTest::mouseMove(&view,point(100),80);
     QTest::mouseRelease(&view,Qt::LeftButton,Qt::NoModifier,point(100));
     if (viewer->property("shiftX").toReal() <= 0) qFatal("Pan failed");
+    if (viewer->property("position").toInt() != 1) qFatal("Panning changed photos");
     QTest::qWait(600);
     QTest::mouseDClick(&view,Qt::LeftButton,Qt::NoModifier,point(0));
     QTest::qWait(600);
     if (viewer->property("zoom").toReal() != 1 || viewer->property("shiftX").toReal() != 0)
         qFatal("Double tap reset failed");
+    auto swipe = [&](int dx, int expected) {
+        QTest::mousePress(&view,Qt::LeftButton,Qt::NoModifier,point(0));
+        QTest::mouseMove(&view,point(dx),80);
+        QTest::mouseRelease(&view,Qt::LeftButton,Qt::NoModifier,point(dx));
+        QTest::qWait(450);
+        if (viewer->property("position").toInt() != expected || root->property("inlineIndex").toInt() != expected)
+            qFatal("Gallery swipe failed at %d", expected);
+    };
+    swipe(-130, 2);
+    swipe(-130, 2);
+    swipe(120, 1);
     tap("closePhoto");
     QTest::qWait(700);
     if (!root->property("inPortrait").toBool() || !root->property("showStatusBar").toBool())
@@ -185,6 +219,18 @@ int main(int argc, char **argv)
     checkBranches(11);
     QMetaObject::invokeMethod(root, "expandParent");
     checkBranches(9);
-    qInfo() << "Settings, clipboard, pinch, pan, reset and comment branch tests passed";
+    QMetaObject::invokeMethod(root, "expandParent");
+    QMetaObject::invokeMethod(root, "prepareJump");
+    QTest::qWait(350);
+    QVariant jumped;
+    QMetaObject::invokeMethod(root, "jump", Q_RETURN_ARG(QVariant, jumped));
+    if (!jumped.toBool()) qFatal("Next parent failed");
+    QTest::qWait(400);
+    QVariant first;
+    QMetaObject::invokeMethod(root, "firstRow", Q_RETURN_ARG(QVariant, first));
+    if (first.toInt() != 4) qFatal("Expected top-level sibling, found %d",first.toInt());
+    QMetaObject::invokeMethod(root, "showLibrary");
+    QTest::qWait(700);
+    qInfo() << "Settings, clipboard, zoom, gallery, reply navigation and reading list tests passed";
     return 0;
 }

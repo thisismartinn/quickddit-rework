@@ -1,8 +1,13 @@
 # Quickddit for Nokia N9 and N950
 
-[Alpha 14 handoff and N9 test checklist](HANDOFF.md)
+[Alpha 15 handoff and N9 test checklist](HANDOFF.md)
 
-Alpha 14 adds pinch zoom and panning to full-screen photos. Double-tap to zoom or reset.
+Alpha 15 keeps the last 200 opened threads in **History** and dims their titles.
+Use the thread menu to **Bookmark** a discussion. History and bookmarks stay on this phone.
+Find both lists in the home menu. History can be paused or cleared independently.
+
+Use **Next parent** in Reddit API threads to skip nested replies. Swipe between
+full-screen gallery photos at normal zoom. Pinch to zoom, drag to pan or double-tap to reset.
 Open the Comments menu to **Share thread** through the Nokia share menu or **Copy link**.
 Reddit API threads start with replies collapsed. Tap a parent to show or hide its replies.
 Turn off **Collapse replies by default** in Settings to start with every loaded reply visible.
@@ -42,7 +47,7 @@ your username, sign out and authorize again. **Sign out** keeps your app
 settings and removes the saved sign-in from this phone.
 
 Choose **QR code** to use another phone. For automatic
-return over Wi-Fi, use the Alpha 14 helper. Older helpers reject the new permissions.
+return over Wi-Fi, use the Alpha 15 helper. Older helpers reject the new permissions.
 To start it, run [wifi_login.py](harmattan/qt5/companion/wifi_login.py)
 with Python 3 and the OpenSSL command line tool on a computer on the same
 private Wi-Fi network. Select **Wi-Fi sign-in** in Quickddit, enter the
@@ -70,7 +75,7 @@ errors never trigger automatic requests to a third-party frontend.
 
 **Test status** — The lightweight ARM package builds. Desktop tests cover OAuth with
 simulated Reddit responses, JSON parsing and saved pages. An N9 user confirmed public API reading in Alpha 4. The port 8080 loopback test passed, as did the TLS handoff between
-the helper and a desktop build using simulated authorization. The user confirmed Alpha 9 worked on the N9. Alpha 14 still needs a live username, status bar and UI check. Redlib
+the helper and a desktop build using simulated authorization. The user confirmed Alpha 9 worked on the N9. Alpha 15 still needs a live username, status bar and UI check. Redlib
 worked in desktop tests but timed out or cancelled on a phone.
 
 [Installation and setup](harmattan/qt5/README.md) ·

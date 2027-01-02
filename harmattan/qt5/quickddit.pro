@@ -7,3 +7,5 @@ SOURCES += main.cpp launcher.cpp oauth.cpp relay.cpp reader.cpp parse.cpp ../../
 HEADERS += launcher.h oauth.h reader.h relay.h
 RESOURCES += qml.qrc
 SOURCES += qr/qrcodegen.cpp
+SOURCES += readinglist.cpp
+HEADERS += readinglist.h

@@ -15,6 +15,13 @@ PageStackWindow {
     property string sortPath: ""
     property string listing: (community ? "/r/" + community + "/" : "/") + sortPath
     property string threadPath: ""
+    property string threadTitle: ""
+    property bool bookmarked: {
+        var saved = readingList.bookmarks
+        for (var i = 0; i < saved.length; ++i)
+            if (saved[i].path === threadPath) return true
+        return false
+    }
     property string section: sortPath === "new/" ? "new" : sortPath === "top/" ? "top" : "hot"
 
     function refresh(sort) {
@@ -39,7 +46,10 @@ PageStackWindow {
         feed.rememberSource(name)
         refresh("")
     }
-    function openThread(path) {
+    function openThread(path, postTitle) {
+        if (pageStack.busy || !path) return
+        threadTitle = postTitle || path
+        readingList.visit(path, threadTitle)
         threadPath = path
         discussion.load(path)
         comments.positionViewAtBeginning()
@@ -92,7 +102,7 @@ PageStackWindow {
             route: app.listing
             showSettings: true
             onRequestSettings: app.setup()
-            onSelected: app.openThread(path)
+            onSelected: app.openThread(path, postTitle)
         }
         Menu {
             id: sorts
@@ -125,9 +135,22 @@ PageStackWindow {
                         app.pageStack.push(searchPage)
                     }
                 }
+                MenuItem {
+                    text: qsTr("Bookmarks")
+                    onClicked: { libraryPage.bookmarks = true; app.pageStack.push(libraryPage) }
+                }
+                MenuItem {
+                    text: qsTr("History")
+                    onClicked: { libraryPage.bookmarks = false; app.pageStack.push(libraryPage) }
+                }
                 MenuItem { text: qsTr("Settings"); onClicked: app.setup() }
             }
         }
+    }
+
+    LibraryPage {
+        id: libraryPage
+        onSelected: app.openThread(path, postTitle)
     }
 
     AbstractPage {
@@ -198,7 +221,7 @@ PageStackWindow {
             stock: true
             route: searchPage.route
             visible: searchPage.submitted
-            onSelected: app.openThread(path)
+            onSelected: app.openThread(path, postTitle)
         }
     }
 
@@ -256,17 +279,36 @@ PageStackWindow {
         title: qsTr("Comments")
         busy: discussion.busy
         onHeaderClicked: comments.positionViewAtBeginning()
-        tools: ToolBarLayout {
+        tools: Item {
+            anchors.fill: parent
             ToolIcon {
+                anchors { left: parent.left; verticalCenter: parent.verticalCenter }
                 platformIconId: "toolbar-back"
                 onClicked: { discussion.cancel(); app.pageStack.pop() }
             }
+            ToolButton {
+                anchors.centerIn: parent
+                width: 188
+                visible: app.apiMode
+                enabled: !discussion.busy && comments.count > 1
+                text: qsTr("Next parent")
+                onClicked: if (!comments.nextParent()) {
+                    linkBanner.text = qsTr("Last top-level comment")
+                    linkBanner.show()
+                }
+            }
             ToolIcon {
+                anchors.centerIn: parent
+                visible: !app.apiMode
                 platformIconId: "toolbar-refresh"
                 enabled: !discussion.busy
                 onClicked: discussion.load(app.threadPath)
             }
-            ToolIcon { platformIconId: "toolbar-view-menu"; onClicked: threadMenu.open() }
+            ToolIcon {
+                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                platformIconId: "toolbar-view-menu"
+                onClicked: threadMenu.open()
+            }
         }
         Entries {
             id: comments
@@ -277,7 +319,7 @@ PageStackWindow {
             isThread: true
             onOpenPhoto: {
                 if (app.pageStack.busy || app.pageStack.currentPage !== detail) return
-                viewer.address = address
+                viewer.openGallery(galleryItem)
                 app.pageStack.push(viewer)
             }
         }
@@ -289,6 +331,15 @@ PageStackWindow {
         Menu {
             id: threadMenu
             MenuLayout {
+                MenuItem {
+                    text: app.bookmarked ? qsTr("Remove bookmark") : qsTr("Bookmark")
+                    onClicked: {
+                        var removing = app.bookmarked
+                        readingList.toggleBookmark(app.threadPath, app.threadTitle)
+                        linkBanner.text = removing ? qsTr("Bookmark removed") : qsTr("Bookmarked on this phone")
+                        linkBanner.show()
+                    }
+                }
                 MenuItem { text: qsTr("Share thread"); onClicked: discussion.shareThread() }
                 MenuItem { text: qsTr("Copy link"); onClicked: discussion.copyThread() }
                 MenuItem { text: qsTr("Open in browser"); onClicked: Qt.openUrlExternally(discussion.threadLink()) }

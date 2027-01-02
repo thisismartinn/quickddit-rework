@@ -9,11 +9,23 @@ ListView {
     property bool isThread: false
     property bool showSettings: false
     signal requestSettings()
-    signal openPhoto(string address)
-    signal selected(string path)
+    signal openPhoto(var galleryItem)
+    signal selected(string path, string postTitle)
     clip: true
     property var folds: ({})
     onModelChanged: folds = ({})
+    function nextParent() {
+        cancelFlick()
+        var first = indexAt(width / 2, Math.max(originY, contentY) + 1)
+        if (first < 0 || (atYEnd && !atYBeginning)) return false
+        var rows = model
+        for (var i = first + 1; i < count; ++i) {
+            if (rows[i].depth !== 0) continue
+            positionViewAtIndex(i, ListView.Beginning)
+            return true
+        }
+        return false
+    }
     function collapsed(row, topLevel) {
         return folds[row] === undefined ? topLevel && reader.collapseReplies : folds[row]
     }
@@ -32,7 +44,10 @@ ListView {
     delegate: stock ? (isThread ? threadRow : postRow) : basicRow
     Component {
         id: postRow
-        LinkDelegate { onClicked: list.selected(post.path) }
+        LinkDelegate {
+            visited: !!readingList.visited[post.path]
+            onClicked: list.selected(post.path, post.title)
+        }
     }
     Component {
         id: threadRow
@@ -41,7 +56,7 @@ ListView {
             property var entry: modelData
             property int rowIndex: index
             active: index === 0 || !list.hidden(entry.parents)
-            height: item ? item.height : 0
+            height: item ? (index === 0 ? item.implicitHeight : item.height) : 0
             sourceComponent: index === 0 ? threadHeader : replyRow
         }
     }
@@ -63,7 +78,7 @@ ListView {
                 x: 12
                 width: list.width - 24
                 post: entry
-                onOpenPhoto: list.openPhoto(address)
+                onOpenPhoto: list.openPhoto(galleryItem)
             }
             Text {
                 wrapMode: Text.Wrap
@@ -101,6 +116,7 @@ ListView {
                     width: parent.width
                     visible: text.length > 0
                     textFormat: Text.PlainText
+                    color: !list.isThread && readingList.visited[modelData.path] ? "#99999e" : constant.colorLight
                     text: modelData.title
                     font.pixelSize: 26
                     font.bold: true
@@ -145,7 +161,7 @@ ListView {
                 id: touch
                 anchors.fill: parent
                 enabled: !list.isThread
-                onClicked: list.selected(modelData.path)
+                onClicked: list.selected(modelData.path, modelData.title)
             }
         }
     }

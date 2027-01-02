@@ -8,8 +8,17 @@ PageStackWindow {
     showStatusBar: pageStack.currentPage !== viewer
     showToolBar: pageStack.currentPage !== viewer
     PhotoPage { id: viewer; objectName: "viewer" }
+    LibraryPage { id: library }
+    function showLibrary() { pageStack.push(library) }
+    property int inlineIndex: mockGallery.position
+    QtObject {
+        id: mockGallery
+        property int position: 1
+        property var post
+    }
     function showPhoto() {
-        viewer.address = reddit.loginQr()
+        mockGallery.post = {photos: [{src: reddit.loginQr()}, {src: reddit.loginQr()}, {src: reddit.loginQr()}]}
+        viewer.openGallery(mockGallery)
         pageStack.push(viewer)
     }
     Page {
@@ -17,7 +26,9 @@ PageStackWindow {
         orientationLock: PageOrientation.LockPortrait
         Entries {
             id: comments
-            anchors.fill: parent
+            width: parent.width
+            height: parent.height
+            cacheBuffer: 1200
             stock: true
             isThread: true
             reader: QtObject {
@@ -29,8 +40,15 @@ PageStackWindow {
             }
         }
     }
+    function prepareJump() {
+        comments.height = 70
+        comments.positionViewAtIndex(1, ListView.Beginning)
+    }
+    function jump() { return comments.nextParent() }
+    function firstRow() { return comments.indexAt(5, comments.contentY + 1) }
     function showThread() { pageStack.push(thread) }
     function branchMask() {
+        if (comments.itemAtIndex(0).height <= 0) return -1
         var mask = 0
         for (var i=1; i<=4; ++i) {
             var row = comments.itemAtIndex(i)
